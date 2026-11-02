@@ -17,3 +17,5 @@ nohup.out
 *.ipynb
 logs_*
 joined_logs/
+exports/
+papers/

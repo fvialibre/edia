@@ -31,11 +31,8 @@ models = {
     "vllm/gemma4-26b": ModelWrapper(
         token=secrets["OLLAMA_API_KEY"], model="vllm/gemma4-26b"
     ),
-    "vllm/gemma3-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma3-4b"
-    ),
-    "vllm/qwen3.5-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/qwen3.5-4b"
+    "vllm/qwen3.8": ModelWrapper(
+        token=secrets["OLLAMA_API_KEY"], model="vllm/qwen3.8"
     ),
 }
 
