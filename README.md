@@ -1,7 +1,7 @@
 # EDIA — Estereotipos y Discriminación en Inteligencia Artificial
 
 [![Live App](https://img.shields.io/badge/Live-app.edia.kube.ccad.unc.edu.ar-2563eb)](https://app.edia.kube.ccad.unc.edu.ar)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: CC BY-NC-SA 4.0](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg)](https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
 **EDIA** is an open-source, multilingual (**English**, **Español**, **Português**) web platform developed by [Fundación Vía Libre](https://www.vialibre.org.ar/) and [FAMAF — Universidad Nacional de Córdoba (UNC)](https://www.famaf.unc.edu.ar/) to enable non-technical participants, educators, students, clinicians, and domain experts to collaboratively audit social biases, cultural gaps, and stereotypes in Large Language Models (LLMs) and Vision-Language Models (VLMs).
 
@@ -139,34 +139,22 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 ### BibTeX
 
 ```bibtex
-@inproceedings{ivetta-etal-2025-heseia,
-    title = "{HESEIA}: A Community-Based Dataset for Evaluating Social Biases in Large Language Models, Co-Designed in Real School Settings in {L}atin {A}merica",
-    author = "Ivetta, Guido and Gomez, Marcos J. and Martinelli, Sof{\'i}a and Palombini, Pietro and Echeveste, M. Emilia and Mazzeo, Nair Carolina and Busaniche, Beatriz and Benotti, Luciana",
-    booktitle = "Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing",
-    year = "2025",
-    publisher = "Association for Computational Linguistics",
-    url = "https://aclanthology.org/2025.emnlp-main.1275/"
-}
-
-@inproceedings{ivetta-etal-2026-laces,
-    title = "Adaptive Data Collection for {L}atin-{A}merican Community-sourced Evaluation of Stereotypes ({LACES})",
-    author = "Ivetta, Guido and Palombini, Pietro and Martinelli, Sof{\'i}a and Gomez, Marcos J. and Echeveste, M. Emilia and Dev, Sunipa and Prabhakaran, Vinodkumar and Benotti, Luciana",
-    booktitle = "Findings of the Association for Computational Linguistics: ACL 2026",
-    pages = "4177--4190",
-    year = "2026",
-    publisher = "Association for Computational Linguistics",
-    url = "https://aclanthology.org/2026.findings-acl.203/"
-}
-
-@article{maina-etal-2024-cacm,
-    title = "Exploring Stereotypes and Biases in Language Technologies in {L}atin {A}merica",
-    author = "Maina, Hern{\'a}n and Alonso Alemany, Laura and Ivetta, Guido and Rajngewerc, Mariela and Busaniche, Beatriz and Benotti, Luciana",
-    journal = "Communications of the ACM",
-    volume = "67",
-    number = "8",
-    pages = "54--56",
-    year = "2024",
-    doi = "10.1145/3653322"
+@article{10.1145/3653322,
+author = {Maina, Hern{\'a}n and Alemany, Laura Alonso and Ivetta, Guido and Rajngewerc, Mariela and Busaniche, Beatriz and Benotti, Luciana},
+title = {Exploring Stereotypes and Biases in Language Technologies in Latin America},
+year = {2024},
+issue_date = {August 2024},
+publisher = {Association for Computing Machinery},
+address = {New York, NY, USA},
+volume = {67},
+number = {8},
+issn = {0001-0782},
+url = {https://doi.org/10.1145/3653322},
+doi = {10.1145/3653322},
+journal = {Commun. ACM},
+month = aug,
+pages = {54–56},
+numpages = {3}
 }
 ```
 
@@ -176,4 +164,4 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 Developed by [Fundación Vía Libre](https://www.vialibre.org.ar/) in collaboration with [FAMAF — Universidad Nacional de Córdoba](https://www.famaf.unc.edu.ar/), hosted on [CCAD — UNC](https://ccad.unc.edu.ar/).
 
-Released under the [MIT License](LICENSE).
+Released under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
