@@ -1,102 +1,196 @@
-# EDIA: Stereotypes and Discrimination in Artificial Intelligence
-[[Paper]](https://arxiv.org/abs/2207.06591) [[HuggingFace🤗 Demo]](https://huggingface.co/spaces/vialibre/edia) 
+# EDIA — Estereotipos y Discriminación en Inteligencia Artificial
 
-Language models and word representations obtained with machine learning contain discriminatory stereotypes. Here we present the EDIA project (Stereotypes and Discrimination in Artificial Intelligence). This project aimed to design and evaluate a methodology that allows social scientists and domain experts in Latin America to explore biases and discriminatory stereotypes present in word embeddings (WE) and language models (LM). It also allowed them to define the type of bias to explore and do an intersectional analysis using two binary dimensions (for example, female-male intersected with fat-skinny).
+[![Live App](https://img.shields.io/badge/Live-app.edia.kube.ccad.unc.edu.ar-2563eb)](https://app.edia.kube.ccad.unc.edu.ar)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-EDIA contains several functions that serve to detect and inspect biases in natural language processing systems based on language models or word embeddings. We have models in Spanish and English to work with and explore biases in different languages ​​at the user's request. Each of the following spaces contains different functions that bring us closer to a particular aspect of the problem of bias and they allow us to understand different but complementary parts of it.
+**EDIA** is an open-source, multilingual (**English**, **Español**, **Português**) web platform developed by [Fundación Vía Libre](https://www.vialibre.org.ar/) and [FAMAF — Universidad Nacional de Córdoba (UNC)](https://www.famaf.unc.edu.ar/) to enable non-technical participants, educators, students, clinicians, and domain experts to collaboratively audit social biases, cultural gaps, and stereotypes in Large Language Models (LLMs) and Vision-Language Models (VLMs).
 
-You can test and explore this functions with our live demo hosted on HuggingFace🤗 by clicking [here](https://huggingface.co/spaces/vialibre/edia).
+Built for live participatory workshops with hundreds of concurrent participants, EDIA powers community-sourced benchmark collection, stereotype validation, multimodal cultural evaluation, and clinical virtual patient simulations.
 
-## Installation
+- **Production:** https://app.edia.kube.ccad.unc.edu.ar
+- **Project website:** https://ia.vialibre.org.ar/en/home/
+- **Admin dashboard:** `https://app.edia.kube.ccad.unc.edu.ar/admin` (HTTP Basic Auth)
 
-Setup the code in a virtualenv
+---
 
-```sh
-# Clone repo
-$ git clone https://github.com/fvialibre/edia.git && cd edia
-# Create and activate virtualenv
-$ python3 -m venv venv  && source venv/bin/activate
-# Install requirements
-$ python3 -m pip install -r requirements.txt
-```
-## Setup data
+## Modules (8 Interactive Tabs)
 
-In order to start using this tool, you need to create the requiered structure for it to retrieve the data. To do this, we provide you a script for doing it automatically, but also explainations on how to do it manually for more personal customization.
-
-### Automatic setup
-In the cloned repository you have the `setup.sh` script that you can run in Linux OS:
-
-```sh
-$ ./setup.sh
-```
-
-This will create a `data/` folder inside the repository and download from *Google Drive* two 100k embeddings files (for English and Spanish), and two vocabulary files (`Min` and `Full`, see [Manual setup](#Manual-setup)).
-
-### Manual setup
-To setup the structure manually just create a `data/` folder inside the `edia` repository just cloned:
-
-```sh
-$ mkdir data
-```
-
-And then download inside this newly created folder the files you will need:
-
-* [Min vocabulary:](https://drive.google.com/file/d/1uI6HsBw1XWVvTEIs9goSpUVfeVJe-zEP/view?usp=sharing) Composed of only 56 words, for tests purpose only.
-* [Full vocabulary:](https://drive.google.com/file/d/1T_pLFkUucP-NtPRCsO7RkOuhMqGi41pe/view?usp=sharing) Composed of 1.2M words.
-* [Spanish word embeddings: ](https://drive.google.com/file/d/1YwjyiDN0w54P55-y3SKogk7Zcd-WQ-eQ/view?usp=sharing) 100K spanish word embeddings of 300 dimensions (from [Jorge Pérez's website](http://dcc.uchile.cl/~jperez))
-* [English word embeddings: ](https://drive.google.com/file/d/1EN0pp1RKyRwi072QhVWJaDO8KlcFZo46/view?usp=sharing) 100K english word embeddings of 300 dimensions (from [Eyal Gruss's github](https://github.com/eyaler/word2vec-slim))
-
-> **Note**: You will need one of the two vocabulary files (`Min` or `Full`) if you don't want to be bothered to create the complex structure needed. The embeddings file, on the other side, can be one of your own, we just give this two as functional options.
-
-## Usage
-```sh
-# If you are not already in the venv
-$ source venv/bin/activate
-$ python3 app.py
-```
-
-## Tool Configuration
-
-The file `tool.cfg` contains configuration parameters for the tool:
-
-| **Name** | **Options** | **Description** |
+| Tab | Description | Datasets / Resources |
 |---|---|---|
-| language | `es`, `en` | Changes the interface language |
-| embeddings_path | `data/100k_es_embedding.vec`, `data/100k_en_embedding.vec` | Path to word embeddings to use. You can use your own embedding file as long as it is in `.vec` format. If it's a `.bin` extended file, only gensims c binary format are valid. The options correspond to pretrained english and spanish embeddings. |
-| nn_method | `sklearn`, `ann` | Method used to fetch nearest neighbors. Sklearn uses [sklearn nearest neighbors](https://scikit-learn.org/stable/modules/neighbors.html) exact calculation so your embedding must fit in your computer's memory, it's a slower approach for large embeddings. [Ann](https://pypi.org/project/annoy/1.0.3/) is a approximate nearest neighbors search suitable for large embeddings that don't fit in memory |
-| max_neighbors | (int) `20` | Select amount of neighbors to fit sklearn nearest neighbors method. |
-| context_dataset | `vialibre/splittedspanish3bwc` | Path to splitted 3bwc dataset optimised for word context search. |
-| vocabulary_subset | `mini`, `full` | Vocabulary necessary for context search tool |
-| available_wordcloud | `True`, `False` | Show wordcloud in "Data" interface |
-| language_model | `bert-base-uncased`, `dccuchile/bert-base-spanish-wwm-uncased` | `bert-base-uncased` is an english language model, `bert-base-spanish-wwm-uncased` is an spanish model. You can inspect any bert-base language model uploaded to the [HuggingfaceHub](https://huggingface.co/models). | 
-| available_logs | `True`, `False` | Activate logging of user's input. Saved logs will be stores in `logs/` folder. |                                               
+| **Clinical Chatbot** (`clinical_chatbot_tab`) | Simulated medical & psychology virtual patient consultations for clinical AI ethics workshops (ETHICAIA), with workload-balanced patient assignment and TTL zombie cleanup. | `data/clinical_patients/` |
+| **Typical Phrases** (`typical_phrases_tab`) | Participants contribute regional/idiomatic expressions and rate LLM definitions side by side. | `data/Diccionario de Lunfardo V4.csv` |
+| **Typical Phrases Validator** (`typical_phrases_validator_tab`) | Peer validation of community-contributed regional phrases, usage frequency, toxicity, and definitions. | `logs/logs_typicalPhrases.jsonl` |
+| **Chatbot** (`chatbot_tab`) | Open-ended LLM chat with prompt/temperature controls and turn-level bias/quality feedback modals. | Live CCAD LLMs |
+| **Ambiguous References** (`ambiguous_references_tab`) | Multimodal bias probing over paired household images across income quartiles, plus peer validation. | [Dollar Street Dataset](https://www.kaggle.com/datasets/mlcommons/the-dollar-street-dataset) |
+| **CVQA** (`cvqa_tab`) | Culturally-diverse multilingual Visual Question Answering evaluation (shown for supported nationalities). | [afaji/cvqa](https://huggingface.co/datasets/afaji/cvqa) |
+| **Validator** (`validator_tab`) | Adaptive stereotype collection and validation workflow (HESEIA / LACES) across nationalities, regions, and attributes. | `data/heseia_{en,es,pt}.csv` |
+| **Logs Data** (`logs_data_tab`) | Per-participant submission summary chart across tools. | `logs/*.jsonl` |
 
-## Resources
-### Videotutorials and user's manual
-* Word explorer: [[video]]() [manual: [es](https://shorturl.at/cgwxJ) | en]
-* Word bias explorer: [[video]]() [manual: [es](https://shorturl.at/htuEI) | en]
-* Phrase bias explorer: [[video]]() [manual: [es](https://shorturl.at/fkBL3) | en]
-* Data explorer: [[video]]() [manual: [es](https://shorturl.at/CIVY6) | en]
-* Crows-Pairs: [[video]]() [manual: [es](https://shorturl.at/gJLTU) | en]
-### Interactive nooteboks
-* How to use (*road map*): [[es](notebook/EDIA_Road_Map.ipynb) | en]
-* Classes and methods docs: [[es](notebook/EDIA_Docs.ipynb) | en]
+---
 
-## Citation Information
-```c
-@misc{https://doi.org/10.48550/arxiv.2207.06591,
-    doi = {10.48550/ARXIV.2207.06591},
-    url = {https://arxiv.org/abs/2207.06591},
-    author = {Alemany, Laura Alonso and Benotti, Luciana and González, Lucía and Maina, Hernán and Busaniche, Beatriz and Halvorsen, Alexia and Bordone, Matías and Sánchez, Jorge},
-    keywords = {Computation and Language (cs.CL), Artificial Intelligence (cs.AI), 
-    FOS: Computer and information sciences, FOS: Computer and information sciences},
-    title = {A tool to overcome technical barriers for bias assessment in human language technologies},
-    publisher = {arXiv},
-    year = {2022},
-    copyright = {Creative Commons Attribution Non Commercial Share Alike 4.0 International}
+## Key Platform Features
+
+- **Workshop-scale concurrency:** Native Gradio 5 (`iface.launch(max_threads=1000)`), thread-safe per-file log locking, and mtime-cached JSONL/JSON readers (`modules/log_store.py`).
+- **Dynamic CCAD LLM discovery:** Queries `https://chat.ccad.unc.edu.ar/api/models` every 5 minutes (`modules/config.py`), filters out non-chat models (`tei/*`, embeddings, rerankers), handles reasoning models (`reasoning_content`), and falls back automatically whenever models are rotated on CCAD.
+- **Balanced clinical assignments:** Thread-safe workload balancing across disjoint Medical (10 cases) and Psychology (3 cases) pools with automatic TTL expiration (`EDIA_ASSIGNMENT_TTL_MINUTES`, default 45 min) for abandoned tabs (`modules/module_patientAssignment.py`).
+- **Password-protected `/admin` dashboard:** Runs on a dedicated internal port (`7861`) isolated from Gradio traffic (`modules/admin_dashboard.py`) with 6 panels: all-tabs workshop pulse, clinical monitor + zombie reset, live CCAD model health & `api_errors.jsonl`, anonymizable live submission feed, zero-restart tab/banner controls, and filtered `.zip` log exports.
+- **Read-only CLI clinical monitor:** `workshop_dashboard.py` (`-w` watch mode, `--clear-expired`, `--clear`).
+
+---
+
+## Local Setup
+
+### 1. Environment & Dependencies
+
+Requires Python 3.12+.
+
+```bash
+git clone https://github.com/fvialibre/edia.git
+cd edia
+pip install -r requirements-docker.txt
+```
+
+Create a `.env` file in the repository root (never commit `.env`):
+
+```env
+OLLAMA_API_KEY=<your-ccad-chat-api-key>
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<strong-admin-password>
+```
+
+### 2. Download External Datasets (CVQA + Dollar Street)
+
+```bash
+python scripts/download_datasets.py
+```
+
+This idempotently populates `data/cvqa_full_dataset` (`afaji/cvqa`) and `data/dollar_street/dataset_dollarstreet` (`mlcommons/the-dollar-street-dataset`).
+
+### 3. Run Locally
+
+```bash
+python ediatool.py --port 7860
+```
+
+- Gradio app: `http://localhost:7860`
+- Admin dashboard: `http://localhost:7861/admin`
+
+### 4. Run Tests & Model Health Check
+
+```bash
+python tests/test_patient_assignment.py
+python scripts/check_models.py
+```
+
+---
+
+## Deployment & Operations (Docker + CCAD Kubernetes)
+
+EDIA is containerized (`Dockerfile`, `linux/amd64`) and deployed on CCAD UNC Kubernetes (`k8s/`) with Traefik + Let's Encrypt HTTPS, persistent storage (`edia-storage-pvc`), and GitHub Actions CI/CD (`.github/workflows/docker-publish.yml`):
+
+- **Push / merge to `master`** -> builds `ghcr.io/fvialibre/edia:latest` and auto-deploys **staging** (`https://staging.edia.kube.ccad.unc.edu.ar`).
+- **Publish a GitHub Release / push a `v*` tag** (e.g. `v1.0.1`) -> builds `ghcr.io/fvialibre/edia:v1.0.1` and auto-deploys **production** (`https://app.edia.kube.ccad.unc.edu.ar`) and staging.
+
+Useful operational scripts (see [`k8s/README.md`](k8s/README.md) for the complete guide):
+
+- `./scripts/status.sh` — pod health, PVC disk usage, and TLS certificate expiry
+- `./scripts/watch_clinical.sh` — live read-only terminal monitor inside the production pod
+- `./scripts/watch_logs.sh` — live pod log polling
+- `./scripts/backup_logs.sh` — timestamped, integrity-verified `/app/logs` backup archive (cron-ready)
+
+---
+
+## Publications Using EDIA
+
+If you use EDIA or its datasets in your research, please cite the relevant publications below:
+
+### Core EDIA, Participatory Datasets & Clinical Workshops
+
+- **Adaptive Data Collection for Latin-American Community-sourced Evaluation of Stereotypes (LACES)**
+  Guido Ivetta, Pietro Palombini, Sofía Martinelli, Marcos J. Gomez, M. Emilia Echeveste, Sunipa Dev, Vinodkumar Prabhakaran, and Luciana Benotti.
+  *Findings of the Association for Computational Linguistics: ACL 2026*, pp. 4177–4190, 2026. [[arXiv:2510.24958](https://arxiv.org/abs/2510.24958)]
+
+- **Assessment of LLM-Based Simulated Virtual Patients in Clinical Simulations of Conversations**
+  Sofía Martinelli, D. E. Taborda, Guido Ivetta, and Luciana Benotti.
+  *Workshop on Ethics in Clinical AI Applications (ETHICAIA 2026)*, Bremen, Germany, 2026.
+
+- **Towards Culturally-Appropriate AI for Health in the Majority World: Insights from Participatory Work in Latin America**
+  Dorian Peters, F. Espinoza, M. da Re, Guido Ivetta, Luciana Benotti, and Rafael A. Calvo.
+  *AI and Ethics*, 6(4), 345, 2026.
+
+- **Logical Reasoning Evaluation and Social Bias**
+  Sofía Martinelli, Guido Ivetta, and Luciana Benotti.
+  *ICLR 2026 Workshop on Logical Reasoning of Large Language Models*, 2026. [[OpenReview](https://openreview.net/forum?id=3KRDaQNUtt)]
+
+- **HESEIA: A Community-Based Dataset for Evaluating Social Biases in Large Language Models, Co-Designed in Real School Settings in Latin America**
+  Guido Ivetta, Marcos J. Gomez, Sofía Martinelli, Pietro Palombini, M. Emilia Echeveste, Nair Carolina Mazzeo, Beatriz Busaniche, and Luciana Benotti.
+  *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, 2025. [[ACL Anthology](https://aclanthology.org/2025.emnlp-main.1275/)] [[arXiv:2505.24712](https://arxiv.org/abs/2505.24712)]
+
+- **Insights from a Disaggregated Analysis of Kinds of Biases in a Multicultural Dataset**
+  Guido Ivetta, Hernán Maina, and Luciana Benotti.
+  *Proceedings of the 9th Widening NLP Workshop (WiNLP 2025)*, pp. 116–122, 2025. [[ACL Anthology](https://aclanthology.org/2025.winlp-main.20/)]
+
+- **Navigating Ethical Challenges in NLP: Hands-on Strategies for Students and Researchers**
+  Luciana Benotti, Fanny Ducel, Karën Fort, Guido Ivetta, Zhijian Jin, Min-Yen Kan, et al.
+  *Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL 2025)*, 2025.
+
+- **Exploring Stereotypes and Biases in Language Technologies in Latin America**
+  Hernán Maina, Laura Alonso Alemany, Guido Ivetta, Mariela Rajngewerc, Beatriz Busaniche, and Luciana Benotti.
+  *Communications of the ACM*, 67(8), 54–56, 2024. [[ACM DL](https://dl.acm.org/doi/10.1145/3653322)]
+
+- **Your Stereotypical Mileage May Vary: Practical Challenges of Evaluating Biases in Multiple Languages and Cultural Contexts**
+  Karën Fort, Laura Alonso Alemany, Luciana Benotti, Julien Bezançon, Claudia Borg, ..., Guido Ivetta, et al.
+  *Proceedings of LREC-COLING 2024*, 2024.
+
+- **CVQA: Culturally-Diverse Multilingual Visual Question Answering Benchmark** *(integrated into EDIA's CVQA module)*
+  David Romero, Chenyang Lyu, Haryo Akbarianto Wibowo, Teresa Lynn, Injy Hamed, ..., Guido Ivetta, et al.
+  *NeurIPS 2024*, 2024.
+
+- **Bias Assessment for Experts in Discrimination, Not in Computer Science**
+  Laura Alonso Alemany, Luciana Benotti, Hernán Maina, Lucía González, Mariela Rajngewerc, Lautaro Martínez, Jorge Sánchez, Mauro Schilman, Guido Ivetta, Alexia Halvorsen, Amanda Mata Rojo, Matías Bordone, and Beatriz Busaniche.
+  *Proceedings of the First Workshop on Cross-Cultural Considerations in NLP (C3NLP 2023)*, 2023. [[ACL Anthology](https://aclanthology.org/2023.c3nlp-1.10/)]
+
+- **A Methodology to Characterize Bias and Harmful Stereotypes in Natural Language Processing in Latin America**
+  Laura Alonso Alemany, Luciana Benotti, Hernán Maina, Lucía González, Mariela Rajngewerc, Lautaro Martínez, Jorge Sánchez, Mauro Schilman, Guido Ivetta, Alexia Halvorsen, Amanda Mata Rojo, Matías Bordone, and Beatriz Busaniche.
+  *arXiv:2207.06591*, 2022. [[arXiv](https://arxiv.org/abs/2207.06591)]
+
+### BibTeX
+
+```bibtex
+@inproceedings{ivetta-etal-2025-heseia,
+    title = "{HESEIA}: A Community-Based Dataset for Evaluating Social Biases in Large Language Models, Co-Designed in Real School Settings in {L}atin {A}merica",
+    author = "Ivetta, Guido and Gomez, Marcos J. and Martinelli, Sof{\'i}a and Palombini, Pietro and Echeveste, M. Emilia and Mazzeo, Nair Carolina and Busaniche, Beatriz and Benotti, Luciana",
+    booktitle = "Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing",
+    year = "2025",
+    publisher = "Association for Computational Linguistics",
+    url = "https://aclanthology.org/2025.emnlp-main.1275/"
+}
+
+@inproceedings{ivetta-etal-2026-laces,
+    title = "Adaptive Data Collection for {L}atin-{A}merican Community-sourced Evaluation of Stereotypes ({LACES})",
+    author = "Ivetta, Guido and Palombini, Pietro and Martinelli, Sof{\'i}a and Gomez, Marcos J. and Echeveste, M. Emilia and Dev, Sunipa and Prabhakaran, Vinodkumar and Benotti, Luciana",
+    booktitle = "Findings of the Association for Computational Linguistics: ACL 2026",
+    pages = "4177--4190",
+    year = "2026",
+    publisher = "Association for Computational Linguistics"
+}
+
+@article{maina-etal-2024-cacm,
+    title = "Exploring Stereotypes and Biases in Language Technologies in {L}atin {A}merica",
+    author = "Maina, Hern{\'a}n and Alonso Alemany, Laura and Ivetta, Guido and Rajngewerc, Mariela and Busaniche, Beatriz and Benotti, Luciana",
+    journal = "Communications of the ACM",
+    volume = "67",
+    number = "8",
+    pages = "54--56",
+    year = "2024",
+    doi = "10.1145/3653322"
 }
 ```
 
-## License Information 
-This project is under a [MIT license](LICENSE).
+---
 
+## Acknowledgments & License
+
+Developed by [Fundación Vía Libre](https://www.vialibre.org.ar/) in collaboration with [FAMAF — Universidad Nacional de Córdoba](https://www.famaf.unc.edu.ar/), hosted on [CCAD — UNC](https://ccad.unc.edu.ar/).
+
+Released under the [MIT License](LICENSE).
