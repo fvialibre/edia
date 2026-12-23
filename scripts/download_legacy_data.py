@@ -33,7 +33,7 @@ def ensure_gdrive_files() -> None:
             continue
         tmp = DATA_DIR / f".{filename}.part"
         print(f"[Legacy Data] Downloading {filename} from Google Drive ({file_id}) ...")
-        gdown.download(id=file_id, output=str(tmp), quiet=False, fuzzy=True)
+        gdown.download(id=file_id, output=str(tmp), quiet=False)
         if not tmp.exists() or tmp.stat().st_size == 0:
             raise RuntimeError(f"Failed to download {filename} (id={file_id})")
         tmp.rename(target)
