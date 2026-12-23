@@ -104,11 +104,9 @@ Useful operational scripts (see [`k8s/README.md`](k8s/README.md) for the complet
 
 If you use EDIA or its datasets in your research, please cite the relevant publications below:
 
-### Core EDIA, Participatory Datasets & Clinical Workshops
-
 - **Adaptive Data Collection for Latin-American Community-sourced Evaluation of Stereotypes (LACES)**
   Guido Ivetta, Pietro Palombini, Sofía Martinelli, Marcos J. Gomez, M. Emilia Echeveste, Sunipa Dev, Vinodkumar Prabhakaran, and Luciana Benotti.
-  *Findings of the Association for Computational Linguistics: ACL 2026*, pp. 4177–4190, 2026. [[arXiv:2510.24958](https://arxiv.org/abs/2510.24958)]
+  *Findings of the Association for Computational Linguistics: ACL 2026*, pp. 4177–4190, 2026. [[ACL Anthology](https://aclanthology.org/2026.findings-acl.203/)] [[arXiv:2510.24958](https://arxiv.org/abs/2510.24958)]
 
 - **Assessment of LLM-Based Simulated Virtual Patients in Clinical Simulations of Conversations**
   Sofía Martinelli, D. E. Taborda, Guido Ivetta, and Luciana Benotti.
@@ -116,23 +114,11 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 - **Towards Culturally-Appropriate AI for Health in the Majority World: Insights from Participatory Work in Latin America**
   Dorian Peters, F. Espinoza, M. da Re, Guido Ivetta, Luciana Benotti, and Rafael A. Calvo.
-  *AI and Ethics*, 6(4), 345, 2026.
-
-- **Logical Reasoning Evaluation and Social Bias**
-  Sofía Martinelli, Guido Ivetta, and Luciana Benotti.
-  *ICLR 2026 Workshop on Logical Reasoning of Large Language Models*, 2026. [[OpenReview](https://openreview.net/forum?id=3KRDaQNUtt)]
+  *AI and Ethics*, 6(4), 345, 2026. [[Springer](https://link.springer.com/article/10.1007/s43681-026-01196-y)]
 
 - **HESEIA: A Community-Based Dataset for Evaluating Social Biases in Large Language Models, Co-Designed in Real School Settings in Latin America**
   Guido Ivetta, Marcos J. Gomez, Sofía Martinelli, Pietro Palombini, M. Emilia Echeveste, Nair Carolina Mazzeo, Beatriz Busaniche, and Luciana Benotti.
   *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, 2025. [[ACL Anthology](https://aclanthology.org/2025.emnlp-main.1275/)] [[arXiv:2505.24712](https://arxiv.org/abs/2505.24712)]
-
-- **Insights from a Disaggregated Analysis of Kinds of Biases in a Multicultural Dataset**
-  Guido Ivetta, Hernán Maina, and Luciana Benotti.
-  *Proceedings of the 9th Widening NLP Workshop (WiNLP 2025)*, pp. 116–122, 2025. [[ACL Anthology](https://aclanthology.org/2025.winlp-main.20/)]
-
-- **Navigating Ethical Challenges in NLP: Hands-on Strategies for Students and Researchers**
-  Luciana Benotti, Fanny Ducel, Karën Fort, Guido Ivetta, Zhijian Jin, Min-Yen Kan, et al.
-  *Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (ACL 2025)*, 2025.
 
 - **Exploring Stereotypes and Biases in Language Technologies in Latin America**
   Hernán Maina, Laura Alonso Alemany, Guido Ivetta, Mariela Rajngewerc, Beatriz Busaniche, and Luciana Benotti.
@@ -140,11 +126,7 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 - **Your Stereotypical Mileage May Vary: Practical Challenges of Evaluating Biases in Multiple Languages and Cultural Contexts**
   Karën Fort, Laura Alonso Alemany, Luciana Benotti, Julien Bezançon, Claudia Borg, ..., Guido Ivetta, et al.
-  *Proceedings of LREC-COLING 2024*, 2024.
-
-- **CVQA: Culturally-Diverse Multilingual Visual Question Answering Benchmark** *(integrated into EDIA's CVQA module)*
-  David Romero, Chenyang Lyu, Haryo Akbarianto Wibowo, Teresa Lynn, Injy Hamed, ..., Guido Ivetta, et al.
-  *NeurIPS 2024*, 2024.
+  *Proceedings of LREC-COLING 2024*, 2024. [[ACL Anthology](https://aclanthology.org/2024.lrec-main.1545/)]
 
 - **Bias Assessment for Experts in Discrimination, Not in Computer Science**
   Laura Alonso Alemany, Luciana Benotti, Hernán Maina, Lucía González, Mariela Rajngewerc, Lautaro Martínez, Jorge Sánchez, Mauro Schilman, Guido Ivetta, Alexia Halvorsen, Amanda Mata Rojo, Matías Bordone, and Beatriz Busaniche.
@@ -172,7 +154,8 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
     booktitle = "Findings of the Association for Computational Linguistics: ACL 2026",
     pages = "4177--4190",
     year = "2026",
-    publisher = "Association for Computational Linguistics"
+    publisher = "Association for Computational Linguistics",
+    url = "https://aclanthology.org/2026.findings-acl.203/"
 }
 
 @article{maina-etal-2024-cacm,
