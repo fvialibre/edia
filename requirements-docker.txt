@@ -3,6 +3,9 @@ torch>=2.6.0,<2.8.0
 transformers>=4.40.0,<5.0.0
 gradio==4.42.0
 gradio-i18n==0.3.4
+fastapi>=0.110.0,<0.113.0
+starlette>=0.36.0,<0.39.0
+pydantic>=2.0.0,<2.10.0
 numpy>=1.26.0,<2.0.0
 scipy>=1.11.0,<1.13.0
 pandas>=2.2.0,<2.3.0
