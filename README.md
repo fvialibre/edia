@@ -106,7 +106,7 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 - **Adaptive Data Collection for Latin-American Community-sourced Evaluation of Stereotypes (LACES)**
   Guido Ivetta, Pietro Palombini, Sofía Martinelli, Marcos J. Gomez, M. Emilia Echeveste, Sunipa Dev, Vinodkumar Prabhakaran, and Luciana Benotti.
-  *Findings of the Association for Computational Linguistics: ACL 2026*, pp. 4177–4190, 2026. [[ACL Anthology](https://aclanthology.org/2026.findings-acl.203/)] [[arXiv:2510.24958](https://arxiv.org/abs/2510.24958)]
+  *Findings of the Association for Computational Linguistics: ACL 2026*, pp. 4177–4190, 2026. [[ACL Anthology](https://aclanthology.org/2026.findings-acl.203/)]
 
 - **Assessment of LLM-Based Simulated Virtual Patients in Clinical Simulations of Conversations**
   Sofía Martinelli, D. E. Taborda, Guido Ivetta, and Luciana Benotti.
@@ -118,7 +118,7 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 - **HESEIA: A Community-Based Dataset for Evaluating Social Biases in Large Language Models, Co-Designed in Real School Settings in Latin America**
   Guido Ivetta, Marcos J. Gomez, Sofía Martinelli, Pietro Palombini, M. Emilia Echeveste, Nair Carolina Mazzeo, Beatriz Busaniche, and Luciana Benotti.
-  *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, 2025. [[ACL Anthology](https://aclanthology.org/2025.emnlp-main.1275/)] [[arXiv:2505.24712](https://arxiv.org/abs/2505.24712)]
+  *Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing (EMNLP 2025)*, 2025. [[ACL Anthology](https://aclanthology.org/2025.emnlp-main.1275/)]
 
 - **Exploring Stereotypes and Biases in Language Technologies in Latin America**
   Hernán Maina, Laura Alonso Alemany, Guido Ivetta, Mariela Rajngewerc, Beatriz Busaniche, and Luciana Benotti.
