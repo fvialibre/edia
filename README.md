@@ -110,7 +110,7 @@ If you use EDIA or its datasets in your research, please cite the relevant publi
 
 - **Assessment of LLM-Based Simulated Virtual Patients in Clinical Simulations of Conversations**
   Sofía Martinelli, D. E. Taborda, Guido Ivetta, and Luciana Benotti.
-  *Workshop on Ethics in Clinical AI Applications (ETHICAIA 2026)*, Bremen, Germany, 2026.
+  *Workshop on Ethics in Clinical AI Applications (ETHICAIA 2026)*, Bremen, Germany, 2026. [[CEUR-WS PDF](https://ceur-ws.org/Vol-4306/paper8.pdf)]
 
 - **Towards Culturally-Appropriate AI for Health in the Majority World: Insights from Participatory Work in Latin America**
   Dorian Peters, F. Espinoza, M. da Re, Guido Ivetta, Luciana Benotti, and Rafael A. Calvo.
