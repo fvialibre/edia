@@ -39,30 +39,21 @@ kubectl rollout restart deploy/edia
 
 ---
 
-## 2. Release & Deploy Workflow (GitHub Actions -> CCAD)
+## 2. Automatic Release & Deploy Workflow (GitHub Actions -> CCAD)
 
-1. **Test on Staging (`:latest`)**:
-   - Every push/merge to `master` runs `.github/workflows/docker-publish.yml` on GitHub Actions and publishes `ghcr.io/fvialibre/edia:latest`.
-   - Pull the latest build into staging:
-     ```bash
-     kubectl rollout restart deploy/edia-staging
-     kubectl rollout status deploy/edia-staging
-     ```
-   - Verify at https://staging.edia.kube.ccad.unc.edu.ar.
+Auto-deploy uses the repository secret `KUBECONFIG_EDIA` in **https://github.com/fvialibre/edia/settings/secrets/actions** (contents of `kubeconfig-edia.yaml`).
 
-2. **Promote to Production (Semantic Version Tag)**:
-   - Tag the verified commit on `master` (e.g., `v1.0.0`, `v1.0.1` for fixes, `v1.1.0` for features):
+1. **Auto-deploy to Staging (push/merge to `master`)**:
+   - Every push or merge to `master` builds `ghcr.io/fvialibre/edia:latest` and automatically rolls out `deploy/edia-staging` at https://staging.edia.kube.ccad.unc.edu.ar — without interrupting production.
+
+2. **Auto-deploy to Production (push a `v*` tag)**:
+   - Once verified on staging, tag `master` (e.g. `v1.0.1` for fixes, `v1.1.0` for features):
      ```bash
-     git tag v1.0.0
-     git push origin v1.0.0
+     git tag v1.0.1
+     git push origin v1.0.1
      ```
-   - Wait ~1–2 minutes for GitHub Actions to publish `ghcr.io/fvialibre/edia:v1.0.0`.
-   - Deploy to production:
-     ```bash
-     kubectl set image deploy/edia edia=ghcr.io/fvialibre/edia:v1.0.0
-     kubectl rollout status deploy/edia
-     ```
-   - **Instant rollback** if anything goes wrong:
+   - GitHub Actions builds `ghcr.io/fvialibre/edia:v1.0.1` and automatically rolls out `deploy/edia` at https://app.edia.kube.ccad.unc.edu.ar.
+   - **Instant rollback** from your laptop if anything goes wrong:
      ```bash
      kubectl rollout undo deploy/edia
      ```

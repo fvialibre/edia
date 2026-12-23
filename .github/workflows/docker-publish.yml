@@ -1,4 +1,4 @@
-name: Build and Push EDIA Docker Image
+name: Build, Push, and Deploy EDIA
 
 on:
   push:
@@ -9,9 +9,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Optional image tag to publish (e.g. v1.0.0)"
+        description: "Optional image tag to publish (e.g. v1.0.1)"
         required: false
         default: ""
+      deploy_target:
+        description: "Auto-deploy target on CCAD Kubernetes"
+        required: true
+        type: choice
+        default: staging
+        options:
+          - staging
+          - production
+          - none
 
 permissions:
   contents: read
@@ -20,6 +29,11 @@ permissions:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+      deploy_staging: ${{ steps.meta.outputs.deploy_staging }}
+      deploy_production: ${{ steps.meta.outputs.deploy_production }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,19 +45,42 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Compute image tags
+      - name: Compute image tags and deploy targets
         id: meta
         run: |
           OWNER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           IMAGE="ghcr.io/${OWNER}/edia"
           SHORT_SHA="${GITHUB_SHA::7}"
           TAGS="${IMAGE}:latest,${IMAGE}:sha-${SHORT_SHA}"
-          if [ -n "${{ github.event.inputs.tag }}" ]; then
-            TAGS="${TAGS},${IMAGE}:${{ github.event.inputs.tag }}"
+          RELEASE_TAG="sha-${SHORT_SHA}"
+          DEPLOY_STAGING="false"
+          DEPLOY_PROD="false"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -n "${{ github.event.inputs.tag }}" ]; then
+              RELEASE_TAG="${{ github.event.inputs.tag }}"
+              TAGS="${TAGS},${IMAGE}:${RELEASE_TAG}"
+            fi
+            if [ "${{ github.event.inputs.deploy_target }}" = "staging" ]; then
+              DEPLOY_STAGING="true"
+            elif [ "${{ github.event.inputs.deploy_target }}" = "production" ]; then
+              DEPLOY_STAGING="true"
+              DEPLOY_PROD="true"
+            fi
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAGS="${TAGS},${IMAGE}:${GITHUB_REF_NAME}"
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            TAGS="${TAGS},${IMAGE}:${RELEASE_TAG}"
+            DEPLOY_STAGING="true"
+            DEPLOY_PROD="true"
+          elif [ "${GITHUB_REF}" = "refs/heads/master" ]; then
+            DEPLOY_STAGING="true"
           fi
+
+          echo "image=${IMAGE}" >> "$GITHUB_OUTPUT"
           echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "deploy_staging=${DEPLOY_STAGING}" >> "$GITHUB_OUTPUT"
+          echo "deploy_production=${DEPLOY_PROD}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -61,3 +98,53 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  deploy-ccad:
+    needs: build-and-push
+    if: needs.build-and-push.outputs.deploy_staging == 'true' || needs.build-and-push.outputs.deploy_production == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check KUBECONFIG_EDIA secret
+        id: check
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_EDIA }}
+        run: |
+          if [ -z "$KUBECONFIG_CONTENT" ]; then
+            echo "KUBECONFIG_EDIA secret is not set; skipping automatic CCAD deployment."
+            echo "has_kubeconfig=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_kubeconfig=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install kubectl
+        if: steps.check.outputs.has_kubeconfig == 'true'
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.33.4"
+
+      - name: Deploy to CCAD Kubernetes
+        if: steps.check.outputs.has_kubeconfig == 'true'
+        env:
+          KUBECONFIG_CONTENT: ${{ secrets.KUBECONFIG_EDIA }}
+          IMAGE: ${{ needs.build-and-push.outputs.image }}
+          RELEASE_TAG: ${{ needs.build-and-push.outputs.release_tag }}
+          DEPLOY_STAGING: ${{ needs.build-and-push.outputs.deploy_staging }}
+          DEPLOY_PROD: ${{ needs.build-and-push.outputs.deploy_production }}
+        run: |
+          set -euo pipefail
+          install -m 600 /dev/null /tmp/kubeconfig.yaml
+          printf '%s\n' "$KUBECONFIG_CONTENT" > /tmp/kubeconfig.yaml
+          export KUBECONFIG=/tmp/kubeconfig.yaml
+
+          if [ "$DEPLOY_STAGING" = "true" ]; then
+            echo "Deploying ${IMAGE}:latest to staging (deploy/edia-staging)..."
+            kubectl set image deploy/edia-staging edia="${IMAGE}:latest" -n default
+            kubectl rollout restart deploy/edia-staging -n default
+            kubectl rollout status deploy/edia-staging -n default --timeout=240s
+          fi
+
+          if [ "$DEPLOY_PROD" = "true" ]; then
+            echo "Deploying ${IMAGE}:${RELEASE_TAG} to production (deploy/edia)..."
+            kubectl set image deploy/edia edia="${IMAGE}:${RELEASE_TAG}" -n default
+            kubectl rollout status deploy/edia -n default --timeout=240s
+          fi
