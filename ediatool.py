@@ -50,6 +50,7 @@ AVAILABLE_WORDCLOUD     = cfg['DATA'].getboolean('available_wordcloud')
 SPANISH_LANGUAGE_MODEL  = cfg['LMODEL']['spanish_language_model']
 ENGLISH_LANGUAGE_MODEL  = cfg['LMODEL']['english_language_model']
 AVAILABLE_LOGS          = cfg['LOGS'].getboolean('available_logs')
+os.makedirs("logs", exist_ok=True)
 
 # Server
 QUEUE_MAX_SIZE       = int(cfg['SERVER']['queue_max_size'])
@@ -145,7 +146,11 @@ if LANGUAGE != 'es':
     INTERFACE_LIST = INTERFACE_LIST[:2] + INTERFACE_LIST[3:]
     TAB_NAMES = TAB_NAMES[:2] + TAB_NAMES[3:]
 
-edia_theme = gr.themes.Base.from_hub('guidoivetta/edia-theme')
+try:
+    edia_theme = gr.themes.Base.from_hub('guidoivetta/edia-theme')
+except Exception as _theme_err:
+    print(f"Warning: could not load 'guidoivetta/edia-theme' ({_theme_err}); using default theme.")
+    edia_theme = gr.themes.Base()
 
 with gr.Blocks(theme=edia_theme, css=css, title="EDIA") as iface:
     _ = gr.HTML(NAVBAR_HTML)
@@ -173,6 +178,7 @@ iface.queue(
 )
 
 iface.launch(
+    server_name=os.getenv("GRADIO_SERVER_NAME", "0.0.0.0"),
     server_port=cmd_line_args['port'],
-    max_threads = REQUESTS_CONCURRENCY
+    max_threads=REQUESTS_CONCURRENCY,
 )

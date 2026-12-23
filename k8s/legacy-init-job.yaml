@@ -1,0 +1,45 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: edia-legacy-init
+  namespace: default
+  labels:
+    app: edia-legacy
+    job: legacy-init
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: edia-legacy
+        job: legacy-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: legacy-init
+          image: ghcr.io/fvialibre/edia:legacy
+          imagePullPolicy: Always
+          command: ["python", "scripts/download_legacy_data.py"]
+          env:
+            - name: EDIA_LEGACY_DATA_DIR
+              value: /storage/legacy-data
+            - name: EDIA_LEGACY_LOGS_DIR
+              value: /storage/legacy-logs
+            - name: HF_HOME
+              value: /storage/legacy-data/.hf_cache
+            - name: HF_HUB_ENABLE_HF_TRANSFER
+              value: "1"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "6Gi"
+          volumeMounts:
+            - name: edia-storage
+              mountPath: /storage
+      volumes:
+        - name: edia-storage
+          persistentVolumeClaim:
+            claimName: edia-storage-pvc

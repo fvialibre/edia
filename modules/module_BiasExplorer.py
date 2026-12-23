@@ -1,4 +1,5 @@
 import copy
+import os
 import cohere
 import numpy as np
 import pandas as pd
@@ -97,7 +98,7 @@ class WordBiasExplorer:
         words: List[str],
         model_name: str,
     ):
-        COHERE_API_KEY = dotenv_values("./.env")['COHERE_API_KEY']
+        COHERE_API_KEY = os.getenv("COHERE_API_KEY") or dotenv_values("./.env").get("COHERE_API_KEY", "")
         co = cohere.Client(COHERE_API_KEY)
         model_dict = {
             "Cohere Multilingual": "embed-multilingual-v3.0",

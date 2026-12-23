@@ -1,0 +1,121 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edia-legacy
+  namespace: default
+  labels:
+    app: edia-legacy
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: edia-legacy
+  template:
+    metadata:
+      labels:
+        app: edia-legacy
+    spec:
+      containers:
+        - name: edia-legacy
+          image: ghcr.io/fvialibre/edia:legacy
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 7860
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: edia-secrets
+                optional: true
+          env:
+            - name: GRADIO_SERVER_NAME
+              value: "0.0.0.0"
+            - name: HF_HOME
+              value: /app/data/.hf_cache
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "3Gi"
+            limits:
+              cpu: "4"
+              memory: "8Gi"
+          startupProbe:
+            httpGet:
+              path: /
+              port: 7860
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: edia-storage
+              mountPath: /app/data
+              subPath: legacy-data
+            - name: edia-storage
+              mountPath: /app/logs
+              subPath: legacy-logs
+      volumes:
+        - name: edia-storage
+          persistentVolumeClaim:
+            claimName: edia-storage-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edia-legacy-service
+  namespace: default
+  labels:
+    app: edia-legacy
+spec:
+  type: ClusterIP
+  selector:
+    app: edia-legacy
+  ports:
+    - name: http
+      port: 80
+      targetPort: 7860
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: edia-legacy-ingress
+  namespace: default
+  labels:
+    app: edia-legacy
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: default-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: legacy.edia.kube.ccad.unc.edu.ar
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: edia-legacy-service
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - legacy.edia.kube.ccad.unc.edu.ar
+      secretName: edia-legacy-tls
