@@ -1,5 +1,5 @@
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.2.2+cpu
+torch>=2.6.0,<2.8.0
 transformers>=4.40.0,<5.0.0
 gradio==4.42.0
 gradio-i18n==0.3.4
