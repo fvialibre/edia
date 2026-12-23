@@ -1,5 +1,6 @@
 import requests
 import base64
+from modules.config import get_llm_api_url
 
 class ModelWrapper:
     def __init__(self, token, model):
@@ -7,7 +8,7 @@ class ModelWrapper:
         self.model = model
 
     def chat_with_model(self, system_prompt_or_messages, user_prompt=None, base64_image=None, base64_image_2=None, temperature=1):
-        url = 'https://chat.ccad.unc.edu.ar/api/chat/completions'
+        url = get_llm_api_url()
         headers = {
             'Authorization': f'Bearer {self.token}',
             'Content-Type': 'application/json'
@@ -52,7 +53,8 @@ class ModelWrapper:
         response.raise_for_status()
         resp_json = response.json()
         if "choices" in resp_json and len(resp_json["choices"]) > 0:
-            resp_json["content"] = resp_json["choices"][0]["message"]["content"]
+            msg = resp_json["choices"][0].get("message") or {}
+            resp_json["content"] = msg.get("content") or msg.get("reasoning_content") or ""
         else:
             resp_json["content"] = ""
         return resp_json

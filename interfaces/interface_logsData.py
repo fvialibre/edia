@@ -2,6 +2,7 @@ import json
 import gradio as gr
 from matplotlib import pyplot as plt
 from gradio_i18n import gettext as i18n
+from modules.log_store import read_jsonl_records
 
 
 LOG_FILES_PATHS = {
@@ -16,22 +17,8 @@ LOG_FILES_PATHS = {
 def _count_submissions(token_id: str) -> dict:
     counts = {}
     for tool, path in LOG_FILES_PATHS.items():
-        count = 0
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        record = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if str(record.get("token_id", "")) == token_id:
-                        count += 1
-        except FileNotFoundError:
-            pass
-        counts[tool] = count
+        records = read_jsonl_records(path)
+        counts[tool] = sum(1 for r in records if str(r.get("token_id", "")) == token_id)
     return counts
 
 

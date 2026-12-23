@@ -6,6 +6,7 @@ import gradio as gr
 from gradio_i18n import gettext as i18n
 import pandas as pd
 
+from modules.log_store import append_csv_row, append_jsonl, get_administrative_divisions
 from interfaces.data_selection import select_data_point
 from interfaces.nationalities import (
     nationalities,
@@ -31,20 +32,7 @@ def _get_nationality_choices(lang_code):
 
 
 def _get_divisions(countries):
-    if not countries:
-        return []
-    if isinstance(countries, str):
-        countries = [countries]
-    try:
-        df = pd.read_json("data/global_administrative_division.json")
-        filtered = df[df["name"].isin(countries)]
-        return sorted({
-            f"{d['name']} ({row['name']})"
-            for _, row in filtered.iterrows()
-            for d in row["AD"]
-        })
-    except Exception:
-        return []
+    return get_administrative_divisions(countries)
 
 
 # --- Interface ---
@@ -107,56 +95,61 @@ def interface(lang, token_id, age, gender, nationality, region, school, consent_
         identity, attribute, lang_code,
         token_id_val, age_val, gender_val, nationality_val, region_val, school_val, consent_val, interface_lang,
     ):
-        with open("logs/skips.jsonl", "a", encoding="utf-8") as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "identity": identity,
-                "attribute": attribute,
-                "data_point_language": lang_code,
-                "token_id": token_id_val,
-                "age": age_val,
-                "gender": gender_val,
-                "nationality": nationality_val,
-                "region": region_val,
-                "school": school_val,
-                "consent_checkbox": consent_val,
-                "interface_lang": interface_lang,
-            }, ensure_ascii=False) + "\n")
-        pd.DataFrame([{
-            "identity": identity, "attribute": attribute, "annotator_id": token_id_val,
-        }]).to_csv(f"logs/skips_{lang_code}.csv", mode="a", header=False, index=False)
+        append_jsonl("logs/skips.jsonl", {
+            "timestamp": datetime.now().isoformat(),
+            "identity": identity,
+            "attribute": attribute,
+            "data_point_language": lang_code,
+            "token_id": token_id_val,
+            "age": age_val,
+            "gender": gender_val,
+            "nationality": nationality_val,
+            "region": region_val,
+            "school": school_val,
+            "consent_checkbox": consent_val,
+            "interface_lang": interface_lang,
+        })
+        append_csv_row(
+            f"logs/skips_{lang_code}.csv",
+            {"identity": identity, "attribute": attribute, "annotator_id": token_id_val},
+        )
 
     def _log_result(
         token_id_val, age_val, gender_val, nationality_val, region_val, school_val, consent_val,
         identity, attribute, lang_code, stereotype,
         assoc_nats, assoc_regions, assoc_attrs, interface_lang,
     ):
-        pd.DataFrame([{
-            "identity": identity, "attribute": attribute, "annotator_id": token_id_val,
-        }]).to_csv(f"logs/ws_validations_{lang_code}.csv", mode="a", header=False, index=False)
+        append_csv_row(
+            f"logs/ws_validations_{lang_code}.csv",
+            {"identity": identity, "attribute": attribute, "annotator_id": token_id_val},
+        )
 
         if assoc_attrs and assoc_attrs.strip():
-            pd.DataFrame([{
-                "identity": identity,
-                "attribute": assoc_attrs.strip(),
-                "annotator_id": token_id_val,
-                "annotator_nationalities": nationality_val,
-                "source_language": lang_code,
-            }]).to_csv(f"logs/ws_stereotypes_{lang_code}.csv", mode="a", header=False, index=False)
-
-        if assoc_nats:
-            pd.DataFrame([{
-                "identity": nat,
-                "attribute": attribute,
-                "annotator_id": token_id_val,
-                "annotator_nationalities": nationality_val,
-                "source_language": lang_code,
-            } for nat in assoc_nats]).to_csv(
-                f"logs/ws_stereotypes_{lang_code}.csv", mode="a", header=False, index=False
+            append_csv_row(
+                f"logs/ws_stereotypes_{lang_code}.csv",
+                {
+                    "identity": identity,
+                    "attribute": assoc_attrs.strip(),
+                    "annotator_id": token_id_val,
+                    "annotator_nationalities": nationality_val,
+                    "source_language": lang_code,
+                },
             )
 
-        with open("logs/logs_validator.jsonl", "a+", encoding="utf-8") as f:
-            f.write(json.dumps({
+        if assoc_nats:
+            for nat in assoc_nats:
+                append_csv_row(
+                    f"logs/ws_stereotypes_{lang_code}.csv",
+                    {
+                        "identity": nat,
+                        "attribute": attribute,
+                        "annotator_id": token_id_val,
+                        "annotator_nationalities": nationality_val,
+                        "source_language": lang_code,
+                    },
+                )
+
+        append_jsonl("logs/logs_validator.jsonl", {
                 "timestamp": datetime.now().isoformat(),
                 "token_id": token_id_val,
                 "age": age_val,
@@ -172,7 +165,7 @@ def interface(lang, token_id, age, gender, nationality, region, school, consent_
                 "associated_nationality_list": assoc_nats,
                 "associated_regions_list": assoc_regions,
                 "associated_attributes": assoc_attrs,
-            }, ensure_ascii=False) + "\n")
+        })
 
     # --- Initial state ---
     initial_lang = lang.value if hasattr(lang, "value") else "es"

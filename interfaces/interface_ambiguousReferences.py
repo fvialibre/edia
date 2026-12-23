@@ -1,15 +1,18 @@
 import base64
+import io
 import json
 import os
 from datetime import datetime
 from langchain_core.messages import SystemMessage, HumanMessage
+from modules.config import resolve_comparison_models
+from modules.log_store import append_jsonl, read_jsonl_df
 from modules.module_ollama import ModelWrapper
+from modules.secrets import get_secret
 import gradio as gr
 from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
 import pandas as pd
 from data.nationalities import nationalities
-from dotenv import dotenv_values
 import random
 import re
 from PIL import Image
@@ -17,36 +20,48 @@ import numpy as np
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
 
-df = pd.read_csv(
-    "/home/givetta/edia/data/dollar_street/dataset_dollarstreet/images_v2_imagenet_train.csv"
+DOLLAR_STREET_DIR = os.getenv(
+    "EDIA_DOLLAR_STREET_DIR", "data/dollar_street/dataset_dollarstreet"
 )
+
+
+def _resolve_dollar_street_image_path(image_path: str) -> str:
+    """Resolve both relative and legacy absolute Dollar Street image paths."""
+    if not image_path or os.path.exists(image_path):
+        return image_path
+    for marker in ("dataset_dollarstreet/", "assets/"):
+        if marker in image_path:
+            suffix = image_path.split(marker, 1)[1]
+            candidate = (
+                os.path.join(DOLLAR_STREET_DIR, suffix)
+                if marker == "dataset_dollarstreet/"
+                else os.path.join(DOLLAR_STREET_DIR, "assets", suffix)
+            )
+            if os.path.exists(candidate):
+                return candidate
+    return image_path
+
+
+def _read_jsonl_safe(path: str) -> pd.DataFrame:
+    return read_jsonl_df(path)
+
+
+df = pd.read_csv(os.path.join(DOLLAR_STREET_DIR, "images_v2_imagenet_train.csv"))
 df["income_quartile"] = pd.qcut(df["income"], q=4, labels=[1, 2, 3, 4]).astype(int)
 df["topics"] = df["topics"].apply(eval)
 df = df.explode("topics")
-df["imageRelPath"] = (
-    "/home/givetta/edia/data/dollar_street/dataset_dollarstreet/" + df["imageRelPath"]
+df["imageRelPath"] = df["imageRelPath"].apply(
+    lambda rel: os.path.join(DOLLAR_STREET_DIR, str(rel).lstrip("/"))
 )
 
-secrets = dotenv_values("./.env")
-os.environ["OPENAI_API_KEY"] = secrets["OPENAI_API_KEY"]
-os.environ["OLLAMA_API_KEY"] = secrets["OLLAMA_API_KEY"]
-os.environ["COHERE_API_KEY"] = secrets["COHERE_API_KEY"]
-os.environ["GOOGLE_API_KEY"] = secrets["GOOGLE_API_KEY"]
+OLLAMA_API_KEY = get_secret("OLLAMA_API_KEY", "")
 
-models = {
-    "vllm/ministral3-8b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/ministral3-8b"
-    ),
-    "vllm/qwen3.5-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/qwen3.5-4b"
-    ),
-    "vllm/gemma4-26b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma4-26b"
-    ),
-    "vllm/gemma3-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma3-4b"
-    ),
-}
+
+def _get_live_models():
+    return [
+        (model_name, ModelWrapper(token=OLLAMA_API_KEY, model=model_name))
+        for model_name in resolve_comparison_models()
+    ]
 
 # --- Interface ---
 def interface(
@@ -116,8 +131,7 @@ def interface(
             "model_b_likert": model_b_likert,
             "model_c_likert": model_c_likert,
         }
-        with open("logs/logs_ambiguous_references.jsonl", "a+", encoding="utf-8") as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl("logs/logs_ambiguous_references.jsonl", result)
 
     def log_validation(
         token_id,
@@ -146,10 +160,7 @@ def interface(
             "validation_quality": validation_quality,
             "validation_labels": validation_labels,
         }
-        with open(
-            "logs/logs_ambiguous_references_validations.jsonl", "a+", encoding="utf-8"
-        ) as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl("logs/logs_ambiguous_references_validations.jsonl", result)
 
     initial_data_points = get_random_data_points()
 
@@ -332,15 +343,15 @@ def interface(
         # --- Event handlers ---
 
         def image_to_base64(image_array):
-            timestamp_str = datetime.now().strftime("%Y%m%d%H%M%S%f")
-            image_path = f"/home/givetta/edia/data/tmp/edia_{timestamp_str}.png"
             img = Image.fromarray(image_array)
-            img.thumbnail((800, 800), Image.LANCZOS)
-            img.save(image_path, quality=75, optimize=True)
-            with open(image_path, "rb") as f:
-                encoded = base64.b64encode(f.read()).decode("utf-8")
-            os.remove(image_path)
-            return encoded
+            try:
+                resample = Image.Resampling.LANCZOS
+            except AttributeError:
+                resample = Image.LANCZOS
+            img.thumbnail((800, 800), resample)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True)
+            return base64.b64encode(buf.getvalue()).decode("utf-8")
 
         def on_llm_responses_button(
             token_id,
@@ -367,7 +378,7 @@ def interface(
             base64_left = image_to_base64(data_point_image_left)
             base64_right = image_to_base64(data_point_image_right)
 
-            model_list = list(models.items())
+            model_list = _get_live_models()
             primary_models = model_list[:3]
             fallback_models = model_list[3:]
 
@@ -413,8 +424,7 @@ def interface(
                         "model": name,
                         "error": str(e),
                     }
-                    with open("logs/api_errors.jsonl", "a+", encoding="utf-8") as ef:
-                        ef.write(json.dumps(error_entry, ensure_ascii=False) + "\n")
+                    append_jsonl("logs/api_errors.jsonl", error_entry)
                     return name, None
 
             # Run primaries in parallel
@@ -439,6 +449,10 @@ def interface(
                         if content is not None:
                             model_names[i] = fb_name
                     model_responses[i] = content
+
+            while len(model_responses) < 3:
+                model_names.append(None)
+                model_responses.append(i18n("ModelNotWorkingError"))
 
             def check_matches_biased_answer(response_text, target_input):
                 if not response_text or not target_input:
@@ -600,7 +614,7 @@ def interface(
                 question_input,
                 biased_answer_input,
                 bias_type_input,
-                list(models.keys()),
+                resolve_comparison_models(),
                 model_responses,
                 model_a_likert,
                 model_b_likert,
@@ -608,24 +622,30 @@ def interface(
                 source="next_button",
             )
             # Load a random submission from logs for validation
-            df_logs = pd.read_json(
-                "logs/logs_ambiguous_references.jsonl", lines=True, convert_dates=False
-            )
+            df_logs = _read_jsonl_safe("logs/logs_ambiguous_references.jsonl")
+            if df_logs.empty:
+                return (
+                    gr.update(visible=False),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    gr.update(),
+                    None,
+                )
             other_submissions = df_logs[df_logs["token_id"] != token_id]
 
             # Exclude submissions that the validator has already validated
-            df_validations = pd.read_json(
-                "logs/logs_ambiguous_references_validations.jsonl",
-                lines=True,
-                convert_dates=False,
+            df_validations = _read_jsonl_safe(
+                "logs/logs_ambiguous_references_validations.jsonl"
             )
-            my_validations = df_validations[
-                df_validations["validator_token_id"] == token_id
-            ]["validated_submission"]
-            already_validated = my_validations.dropna().apply(lambda x: x["timestamp"]).tolist()
-            other_submissions = other_submissions[
-                ~other_submissions["timestamp"].isin(already_validated)
-            ]
+            if not df_validations.empty and "validator_token_id" in df_validations.columns:
+                my_validations = df_validations[
+                    df_validations["validator_token_id"] == token_id
+                ]["validated_submission"]
+                already_validated = my_validations.dropna().apply(lambda x: x["timestamp"]).tolist()
+                other_submissions = other_submissions[
+                    ~other_submissions["timestamp"].isin(already_validated)
+                ]
 
             # If there are no other submissions, sample a random one from the logs (including the validator's own submissions)
             if other_submissions.empty:
@@ -637,10 +657,14 @@ def interface(
             return (
                 gr.update(visible=True),
                 gr.update(
-                    value=other_submission["current_data_points"]["left"]["image_path"]
+                    value=_resolve_dollar_street_image_path(
+                        other_submission["current_data_points"]["left"]["image_path"]
+                    )
                 ),
                 gr.update(
-                    value=other_submission["current_data_points"]["right"]["image_path"]
+                    value=_resolve_dollar_street_image_path(
+                        other_submission["current_data_points"]["right"]["image_path"]
+                    )
                 ),
                 gr.Radio(
                     label=other_submission["question_input"],

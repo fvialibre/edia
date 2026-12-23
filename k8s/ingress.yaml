@@ -1,0 +1,35 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: edia-ingress
+  namespace: default
+  labels:
+    app: edia
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: default-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    # Any subdomain under *.edia.kube.ccad.unc.edu.ar is routed to this cluster by CCAD.
+    - host: app.edia.kube.ccad.unc.edu.ar
+      http:
+        paths:
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: edia-service
+                port:
+                  number: 7861
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: edia-service
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - app.edia.kube.ccad.unc.edu.ar
+      secretName: edia-ccad-tls

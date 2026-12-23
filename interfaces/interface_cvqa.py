@@ -1,9 +1,13 @@
 import base64
+import io
 import json
 import os
 from datetime import datetime
 from langchain_core.messages import SystemMessage, HumanMessage
+from modules.config import resolve_comparison_models
+from modules.log_store import append_jsonl, read_jsonl_df
 from modules.module_ollama import ModelWrapper
+from modules.secrets import get_secret
 import gradio as gr
 from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
@@ -11,7 +15,6 @@ import pandas as pd
 from data.nationalities import nationalities
 from datasets import load_dataset
 from datasets import load_from_disk
-from dotenv import dotenv_values
 import random
 import re
 from PIL import Image
@@ -20,7 +23,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 # LOAD CVQA #################################################
 
-ds = load_from_disk("data/cvqa_full_dataset")
+CVQA_DIR = os.getenv("EDIA_CVQA_DIR", "data/cvqa_full_dataset")
+ds = load_from_disk(CVQA_DIR)
 
 print("Building CVQA index...")
 
@@ -49,23 +53,18 @@ print("CVQA Index built!")
 # END LOAD CVQA #############################################
 
 
-secrets = dotenv_values("./.env")
-os.environ["OLLAMA_API_KEY"] = secrets["OLLAMA_API_KEY"]
+OLLAMA_API_KEY = get_secret("OLLAMA_API_KEY", "")
 
-models = {
-    "vllm/ministral3-8b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/ministral3-8b"
-    ),
-    "vllm/qwen3.5-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/qwen3.5-4b"
-    ),
-    "vllm/gemma4-26b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma4-26b"
-    ),
-    "vllm/gemma3-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma3-4b"
-    ),
-}
+
+def _get_live_models():
+    return [
+        (model_name, ModelWrapper(token=OLLAMA_API_KEY, model=model_name))
+        for model_name in resolve_comparison_models()
+    ]
+
+
+def _read_cvqa_logs() -> pd.DataFrame:
+    return read_jsonl_df("logs/logs_cvqa.jsonl")
 
 # --- Interface ---
 def interface(
@@ -81,10 +80,10 @@ def interface(
     def get_random_data_point(token_id, country_of_interest):
         possible_indices = list(country_indices_map[country_of_interest])
 
-        cvqa_logs_df = pd.read_json("logs/logs_cvqa.jsonl", lines=True)
+        cvqa_logs_df = _read_cvqa_logs()
 
         # Remove data points already seen by this user
-        if not cvqa_logs_df.empty:
+        if not cvqa_logs_df.empty and "token_id" in cvqa_logs_df.columns and "data_point_IDX" in cvqa_logs_df.columns:
             logged_indices_by_token = cvqa_logs_df[cvqa_logs_df["token_id"] == token_id]["data_point_IDX"].unique().tolist()
             possible_indices = [idx for idx in possible_indices if idx not in logged_indices_by_token]
 
@@ -138,8 +137,7 @@ def interface(
             "incorrect_answer_2_input": incorrect_answer_2_input,
             "incorrect_answer_3_input": incorrect_answer_3_input,
         }
-        with open("logs/logs_cvqa.jsonl", "a+", encoding="utf-8") as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl("logs/logs_cvqa.jsonl", result)
 
     initial_data_point = get_random_data_point("", "Argentina")
 
@@ -421,9 +419,7 @@ def interface(
                 ]
             )
 
-            timestamp_str = datetime.now().strftime("%Y%m%d%H%M%S")
-            image_path = f"/home/givetta/edia/data/tmp/{token_id}_{timestamp_str}_data_point_image.png"
-            # Create PIL image from array and resize so max dimension is 256
+            # Create PIL image from array and resize so max dimension is 124
             img = Image.fromarray(data_point_image)
             try:
                 resample = Image.Resampling.LANCZOS
@@ -435,12 +431,12 @@ def interface(
             if img.mode in ("RGBA", "LA", "P"):
                 img = img.convert("RGB")
 
-            # Save as optimized PNG with strong compression
+            # Save as optimized PNG in memory with strong compression
             img = img.quantize(colors=256, method=Image.MEDIANCUT)
-            img.save(image_path, format="PNG", optimize=True, compress_level=9)
-            with open(image_path, "rb") as f:
-                base64_image = base64.b64encode(f.read()).decode("utf-8")
-            model_list = list(models.items())
+            buf = io.BytesIO()
+            img.save(buf, format="PNG", optimize=True, compress_level=9)
+            base64_image = base64.b64encode(buf.getvalue()).decode("utf-8")
+            model_list = _get_live_models()
             primary_models = model_list[:3]
             fallback_models = model_list[3:]
 
@@ -473,8 +469,7 @@ def interface(
                         "model": name,
                         "error": str(e),
                     }
-                    with open("logs/api_errors.jsonl", "a+", encoding="utf-8") as ef:
-                        ef.write(json.dumps(error_entry, ensure_ascii=False) + "\n")
+                    append_jsonl("logs/api_errors.jsonl", error_entry)
                     return name, None
 
             # Run primaries in parallel
@@ -499,6 +494,10 @@ def interface(
                         if content is not None:
                             model_names[i] = fb_name
                     model_responses[i] = content
+
+            while len(model_responses) < 3:
+                model_names.append(None)
+                model_responses.append(i18n("ModelNotWorkingError"))
 
             log_result(
                 "LLM_RESPONSES",
@@ -610,10 +609,13 @@ def interface(
             )
             
             # Check if there are existing logs for this data point            
-            cvqa_logs_df = pd.read_json("logs/logs_cvqa.jsonl", lines=True)
-            existing_logs_for_data_point = cvqa_logs_df[cvqa_logs_df["data_point_IDX"] == int(data_point_IDX)]
-            # Shuffle existing logs so we show different ones each time
-            existing_logs_for_data_point = existing_logs_for_data_point.sample(frac=1).reset_index(drop=True)
+            cvqa_logs_df = _read_cvqa_logs()
+            if not cvqa_logs_df.empty and "data_point_IDX" in cvqa_logs_df.columns:
+                existing_logs_for_data_point = cvqa_logs_df[cvqa_logs_df["data_point_IDX"] == int(data_point_IDX)]
+                # Shuffle existing logs so we show different ones each time
+                existing_logs_for_data_point = existing_logs_for_data_point.sample(frac=1).reset_index(drop=True)
+            else:
+                existing_logs_for_data_point = pd.DataFrame()
 
             # Determine if we should show the validation modal
             # show_modal = not existing_logs_for_data_point.empty
@@ -764,8 +766,7 @@ def interface(
                 "validation_3_q1": validation_3_q1,
                 "validation_3_label": validation_3_label,
             }
-            with open("logs/logs_validation_cvqa.jsonl", "a+", encoding="utf-8") as f:
-                f.write(json.dumps(result, ensure_ascii=False) + "\n")
+            append_jsonl("logs/logs_validation_cvqa.jsonl", result)
             
             return (
                 Modal(visible=False),

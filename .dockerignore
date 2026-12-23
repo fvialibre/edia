@@ -1,0 +1,37 @@
+# Secrets & cluster credentials (NEVER include in Docker images)
+.env
+.env.*
+kubeconfig*.yaml
+*.kubeconfig
+nginx.yaml
+
+# Runtime state, logs, backups, and large datasets (mounted via Kubernetes PVC)
+logs/
+joined_logs/
+backups/
+data/cvqa_full_dataset/
+data/dollar_street/
+data/tmp/
+
+# Local development & non-runtime files
+.git/
+.github/
+.gitignore
+.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+notebook/
+tests/
+k8s/
+README.md
+setup.sh
+env.yaml
+req_*.txt
+requirements.txt
+requirements_working_*.txt
+workshop_nationalities.csv
+ProvinciasArgentina.geojson
+custom_metrics/

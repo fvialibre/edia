@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: edia-service
+  namespace: default
+  labels:
+    app: edia
+spec:
+  type: ClusterIP
+  selector:
+    app: edia
+  ports:
+    - name: http
+      port: 80
+      targetPort: 7860
+      protocol: TCP
+    - name: admin
+      port: 7861
+      targetPort: 7861
+      protocol: TCP

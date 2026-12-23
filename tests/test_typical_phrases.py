@@ -1,3 +1,4 @@
+import os
 import time
 import threading
 from gradio_client import Client
@@ -5,7 +6,7 @@ from tqdm import tqdm
 from collections import deque
 from datetime import datetime
 
-client = Client("https://edia.ngrok.app/")
+client = Client(os.getenv("EDIA_URL", "http://localhost:7860"))
 
 def make_request():
      try:

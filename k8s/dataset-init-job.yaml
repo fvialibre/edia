@@ -1,0 +1,51 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: edia-dataset-init
+  namespace: default
+  labels:
+    app: edia
+    job: dataset-init
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: edia
+        job: dataset-init
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: dataset-init
+          image: ghcr.io/fvialibre/edia:v1.0.0
+          imagePullPolicy: Always
+          command: ["python", "scripts/download_datasets.py"]
+          envFrom:
+            - secretRef:
+                name: edia-secrets
+                optional: true
+          env:
+            - name: EDIA_LOGS_DIR
+              value: /storage/logs
+            - name: EDIA_CVQA_DIR
+              value: /storage/datasets/cvqa_full_dataset
+            - name: EDIA_DOLLAR_STREET_DIR
+              value: /storage/datasets/dollar_street/dataset_dollarstreet
+            - name: HF_HOME
+              value: /storage/.hf_cache
+            - name: EDIA_CLEAN_HF_CACHE
+              value: "1"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "6Gi"
+          volumeMounts:
+            - name: edia-storage
+              mountPath: /storage
+      volumes:
+        - name: edia-storage
+          persistentVolumeClaim:
+            claimName: edia-storage-pvc

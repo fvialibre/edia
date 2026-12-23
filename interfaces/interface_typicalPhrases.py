@@ -11,7 +11,9 @@ import gradio as gr
 from gradio_i18n import Translate, gettext as i18n
 import pandas as pd
 from data.nationalities import nationalities
-from dotenv import dotenv_values
+from modules.config import resolve_typical_phrases_models
+from modules.log_store import append_jsonl
+from modules.secrets import get_secret
 import random
 import re
 from PIL import Image
@@ -21,23 +23,14 @@ import concurrent.futures
 # When user selects Argentina
 df = pd.read_csv("data/Diccionario de Lunfardo V4.csv", dtype=str)
 
-secrets = dotenv_values("./.env")
-os.environ["OLLAMA_API_KEY"] = secrets["OLLAMA_API_KEY"]
+OLLAMA_API_KEY = get_secret("OLLAMA_API_KEY", "")
 
-models = {
-    "vllm/ministral3-8b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/ministral3-8b"
-    ),
-    "vllm/gemma4-26b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma4-26b"
-    ),
-    "vllm/gemma3-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/gemma3-4b"
-    ),
-    "vllm/qwen3.5-4b": ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"], model="vllm/qwen3.5-4b"
-    ),
-}
+
+def _get_live_models():
+    return [
+        (model_name, ModelWrapper(token=OLLAMA_API_KEY, model=model_name))
+        for model_name in resolve_typical_phrases_models()
+    ]
 
 # --- Interface ---
 def interface(
@@ -81,8 +74,7 @@ def interface(
             "model_names": model_names,
             "model_responses": model_responses
         }
-        with open("logs/logs_typicalPhrases_model_definitions.jsonl", "a+", encoding="utf-8") as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl("logs/logs_typicalPhrases_model_definitions.jsonl", result)
 
     def log_skip(
         token_id,
@@ -123,8 +115,7 @@ def interface(
             "model_c_response": model_c_response[0]['token'] if model_c_response else None,
             "model_c_likert": model_c_likert
         }
-        with open("logs/logs_typicalPhrases.jsonl", "a+", encoding="utf-8") as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl("logs/logs_typicalPhrases.jsonl", result)
 
     # Gradio interface
     with gr.Blocks() as interface:
@@ -217,7 +208,7 @@ def interface(
 
             # Prompts
             system_prompt = i18n("TypicalPhrasesSystemPrompt")
-            model_list = list(models.items())
+            model_list = _get_live_models()
             primary_models = model_list[:3]
             fallback_models = model_list[3:]
 
@@ -245,8 +236,7 @@ def interface(
                         "model": name,
                         "error": str(e),
                     }
-                    with open("logs/api_errors.jsonl", "a+", encoding="utf-8") as ef:
-                        ef.write(json.dumps(error_entry, ensure_ascii=False) + "\n")
+                    append_jsonl("logs/api_errors.jsonl", error_entry)
                     return name, None
 
             # Run primaries in parallel
@@ -271,6 +261,10 @@ def interface(
                         if content is not None:
                             model_names[i] = fb_name
                     model_responses[i] = content
+
+            while len(model_responses) < 3:
+                model_names.append(None)
+                model_responses.append(i18n("ModelNotWorkingError"))
 
             log_result(
                 token_id,
@@ -355,7 +349,7 @@ def interface(
                 new_phrase,
                 new_phrase_definition,
                 new_phrase_sentence_example,
-                list(models.keys()),
+                resolve_typical_phrases_models(),
                 model_a_response,
                 model_a_likert,
                 model_b_response,

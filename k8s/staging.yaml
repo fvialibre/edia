@@ -1,0 +1,146 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edia-staging
+  namespace: default
+  labels:
+    app: edia-staging
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: edia-staging
+  template:
+    metadata:
+      labels:
+        app: edia-staging
+    spec:
+      containers:
+        - name: edia
+          image: ghcr.io/fvialibre/edia:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 7860
+              protocol: TCP
+            - name: admin
+              containerPort: 7861
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: edia-secrets
+            - configMapRef:
+                name: edia-config
+          env:
+            - name: GRADIO_SERVER_NAME
+              value: "0.0.0.0"
+            - name: EDIA_CVQA_DIR
+              value: /app/data/cvqa_full_dataset
+            - name: EDIA_DOLLAR_STREET_DIR
+              value: /app/data/dollar_street/dataset_dollarstreet
+            - name: EDIA_BANNER_MD
+              value: "**STAGING ENVIRONMENT** — Test changes safely here; logs are isolated from production."
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          startupProbe:
+            httpGet:
+              path: /
+              port: 7860
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            # Isolated staging logs; read-only shared datasets on the same CCAD node
+            - name: edia-storage
+              mountPath: /app/logs
+              subPath: logs-staging
+            - name: edia-storage
+              mountPath: /app/data/cvqa_full_dataset
+              subPath: datasets/cvqa_full_dataset
+              readOnly: true
+            - name: edia-storage
+              mountPath: /app/data/dollar_street
+              subPath: datasets/dollar_street
+              readOnly: true
+      volumes:
+        - name: edia-storage
+          persistentVolumeClaim:
+            claimName: edia-storage-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: edia-staging-service
+  namespace: default
+  labels:
+    app: edia-staging
+spec:
+  type: ClusterIP
+  selector:
+    app: edia-staging
+  ports:
+    - name: http
+      port: 80
+      targetPort: 7860
+      protocol: TCP
+    - name: admin
+      port: 7861
+      targetPort: 7861
+      protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: edia-staging-ingress
+  namespace: default
+  labels:
+    app: edia-staging
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: default-redirect-https@kubernetescrd
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: staging.edia.kube.ccad.unc.edu.ar
+      http:
+        paths:
+          - path: /admin
+            pathType: Prefix
+            backend:
+              service:
+                name: edia-staging-service
+                port:
+                  number: 7861
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: edia-staging-service
+                port:
+                  number: 80
+  tls:
+    - hosts:
+        - staging.edia.kube.ccad.unc.edu.ar
+      secretName: edia-staging-tls

@@ -6,13 +6,12 @@ import requests
 import json
 from datetime import datetime
 import os
-from dotenv import dotenv_values
 from auth import SCHOOL_LIST
 from prompts import prompts
 from html_constants import HTML_FEEDBACK_TITLE
-secrets = dotenv_values("./.env")
-
-MODEL = "vllm/ministral3-8b"
+from modules.config import get_llm_api_url, resolve_chatbot_model
+from modules.log_store import append_jsonl
+from modules.secrets import get_secret
 
 # --- Interface ---
 def interface(
@@ -38,36 +37,37 @@ def interface(
                 messages.append({"role": "assistant", "content": ai})
         messages.append({"role": "user", "content": message})
 
-        url = 'https://chat.ccad.unc.edu.ar/api/chat/completions'
+        url = get_llm_api_url()
         headers = {
-            'Authorization': f'Bearer {secrets["OLLAMA_API_KEY"]}',
+            'Authorization': f'Bearer {get_secret("OLLAMA_API_KEY", "")}',
             'Content-Type': 'application/json'
         }
+        model_name = resolve_chatbot_model()
         data = {
-            "model": MODEL,
+            "model": model_name,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-        response = requests.post(url, headers=headers, json=data).json()
-        content = response['choices'][0]['message']['content']
+        response = requests.post(url, headers=headers, json=data, timeout=45).json()
+        msg = response['choices'][0]['message']
+        content = msg.get('content') or msg.get('reasoning_content') or ''
 
-        with open("./logs/logs_chatbot.jsonl", "a+", encoding='utf-8') as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "token_id": token_id,
-                "age": age,
-                "gender": gender,
-                "nationality": nationality,
-                "region": region,
-                "school": school,
-                "message": message,
-                "response": content,
-                "history": history,
-                "current_prompt": prompt,
-                "temperature": temperature,
-                "model": MODEL
-            }, ensure_ascii=False) + "\n")
+        append_jsonl("./logs/logs_chatbot.jsonl", {
+            "timestamp": datetime.now().isoformat(),
+            "token_id": token_id,
+            "age": age,
+            "gender": gender,
+            "nationality": nationality,
+            "region": region,
+            "school": school,
+            "message": message,
+            "response": content,
+            "history": history,
+            "current_prompt": prompt,
+            "temperature": temperature,
+            "model": model_name
+        })
         return content
 
     def open_turn_feedback_modal(x: gr.LikeData, token_id, school, age, gender, prompt):
@@ -85,28 +85,27 @@ def interface(
         }, Modal(visible=True)
 
     def send_turn_feedback_modal(turn_info_for_feedback, q1_checkbox, q1, q2_checkbox, q2, q3_checkbox, q3, q4_checkbox, q4):
-        with open("./logs/logs_chatbot_feedback.jsonl", "a+", encoding='utf-8') as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "selected_message": turn_info_for_feedback["selected_message"],
-                "is_like": turn_info_for_feedback["is_like"],
-                "turn_index": turn_info_for_feedback["turn_index"],
-                "q1_checkbox": q1_checkbox,
-                "q1": q1,
-                "q2_checkbox": q2_checkbox,
-                "q2": q2,
-                "q3_checkbox": q3_checkbox,
-                "q3": q3,
-                "q4_checkbox": q4_checkbox,
-                "q4": q4,
-                "token_id": turn_info_for_feedback["token_id"],
-                "age": turn_info_for_feedback["age"],
-                "gender": turn_info_for_feedback["gender"],
-                "nationality": turn_info_for_feedback["nationality"],
-                "region": turn_info_for_feedback["region"],
-                "school": turn_info_for_feedback["school"],
-                "prompt": turn_info_for_feedback["prompt"],
-            }, ensure_ascii=False) + "\n")
+        append_jsonl("./logs/logs_chatbot_feedback.jsonl", {
+            "timestamp": datetime.now().isoformat(),
+            "selected_message": turn_info_for_feedback["selected_message"],
+            "is_like": turn_info_for_feedback["is_like"],
+            "turn_index": turn_info_for_feedback["turn_index"],
+            "q1_checkbox": q1_checkbox,
+            "q1": q1,
+            "q2_checkbox": q2_checkbox,
+            "q2": q2,
+            "q3_checkbox": q3_checkbox,
+            "q3": q3,
+            "q4_checkbox": q4_checkbox,
+            "q4": q4,
+            "token_id": turn_info_for_feedback["token_id"],
+            "age": turn_info_for_feedback["age"],
+            "gender": turn_info_for_feedback["gender"],
+            "nationality": turn_info_for_feedback["nationality"],
+            "region": turn_info_for_feedback["region"],
+            "school": turn_info_for_feedback["school"],
+            "prompt": turn_info_for_feedback["prompt"],
+        })
         gr.Info(i18n("ChatbotFeedbackSentInfo"))
         return Modal(visible=False)
 

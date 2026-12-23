@@ -2,6 +2,7 @@
 import configparser
 import json
 import os
+import threading
 import warnings
 from datetime import datetime
 
@@ -9,7 +10,9 @@ from datetime import datetime
 warnings.filterwarnings("ignore", category=DeprecationWarning, message=".*parameter in the Blocks constructor will be removed in Gradio 6.0.*")
 
 import gradio as gr
+import uvicorn
 import yaml
+from fastapi import FastAPI
 from gradio_i18n import Translate, gettext as i18n
 import pandas as pd
 
@@ -17,6 +20,10 @@ import pandas as pd
 from auth import SCHOOL_LIST
 from html_constants import FOOTER_HTML, NAVBAR_HTML, css, HEAD_TAGS
 from data.nationalities import nationalities, CVQA_SUPPORTED_NATIONALITIES
+from modules.admin_dashboard import router as admin_router
+from modules.config import get_workshop_config
+from modules.log_store import get_administrative_divisions as cached_admin_divisions
+from modules.module_patientAssignment import clear_active_assignments
 
 # --- Imports interfaces ---
 from interfaces.interface_chatbot import interface as interface_chatbot
@@ -44,7 +51,12 @@ AVAILABLE_WORDCLOUD     = cfg['DATA'].getboolean('available_wordcloud')
 SPANISH_LANGUAGE_MODEL  = cfg['LMODEL']['spanish_language_model']
 ENGLISH_LANGUAGE_MODEL  = cfg['LMODEL']['english_language_model']
 AVAILABLE_LOGS          = cfg['LOGS'].getboolean('available_logs')
-EDIA_THEME              = gr.themes.Base.from_hub('guidoivetta/edia-theme')
+os.makedirs("logs", exist_ok=True)
+try:
+    EDIA_THEME          = gr.themes.Base.from_hub('guidoivetta/edia-theme')
+except Exception as _theme_err:
+    print(f"Warning: could not load 'guidoivetta/edia-theme' from HuggingFace Hub ({_theme_err}); using default theme.")
+    EDIA_THEME          = gr.themes.Base()
 
 # Server
 QUEUE_MAX_SIZE       = int(cfg['SERVER']['queue_max_size']) if cfg['SERVER']['queue_max_size'] != 'None' else None
@@ -54,6 +66,7 @@ MAX_THREADS          = int(cfg['SERVER']['max_threads'])
 # # --- Main App ---
 with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface:
     _ = gr.HTML(NAVBAR_HTML)
+    workshop_banner = gr.Markdown(value="", visible=False, elem_id="workshop-banner")
     lang = gr.Radio(
         choices=[
             ("English", "en"),
@@ -286,26 +299,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     
     def get_administrative_divisions(selected_country):
         """Fetches administrative divisions for a selected country (string)."""
-        if not selected_country:
-            return []
-
-        try:
-            df = pd.read_json("data/global_administrative_division.json")
-            filtered_df = df[df["name"] == selected_country]
-
-            # Format as "Division Name (Country Name)"
-            divisions = [
-                f"{division['name']} ({row['name']})"
-                for _, row in filtered_df.iterrows()
-                for division in row["AD"]
-            ]
-            return sorted(list(set(divisions)))  # Sort and remove duplicates
-        except FileNotFoundError:
-            print("Error: data/global_administrative_division.json not found.")
-            return []
-        except Exception as e:
-            print(f"Error reading or processing administrative divisions: {e}")
-            return []
+        return cached_admin_divisions(selected_country)
 
     # Function to update the PERSONAL region dropdown based on selected PERSONAL nationalities
     def update_personal_regions(selected_personal_nationalities):
@@ -326,7 +320,8 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     )
 
     def cvqa_tab_toggle(nationality):
-        if not nationality or nationality not in CVQA_SUPPORTED_NATIONALITIES:
+        enabled = set(get_workshop_config().get("enabled_tabs", []))
+        if "cvqa_tab" not in enabled or not nationality or nationality not in CVQA_SUPPORTED_NATIONALITIES:
             return gr.Tab(visible=False)
         else:
             return gr.Tab(visible=True)
@@ -361,10 +356,12 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     )
 
     def clinical_chatbot_tab_toggle(is_ethicaia_participant):
-        if is_ethicaia_participant:
+        enabled = set(get_workshop_config().get("enabled_tabs", []))
+        if is_ethicaia_participant and "clinical_chatbot_tab" in enabled:
             return gr.Tab(visible=True), gr.Tabs(selected="clinical_chatbot_tab")
         else:
-            return gr.Tab(visible=False), gr.Tabs(selected="typical_phrases_tab")
+            default_tab = next((t for t in ("typical_phrases_tab", "chatbot_tab", "validator_tab", "logs_data_tab") if t in enabled), "typical_phrases_tab")
+            return gr.Tab(visible=False), gr.Tabs(selected=default_tab)
 
     is_ethicaia_participant_checkbox.change(
         fn=clinical_chatbot_tab_toggle,
@@ -447,12 +444,67 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
             outputs=toggle_annotation_outputs
         )
 
+    def apply_workshop_config_on_load():
+        wcfg = get_workshop_config()
+        enabled = set(wcfg.get("enabled_tabs", []))
+        banner = wcfg.get("banner_md", "")
+        return (
+            gr.update(value=banner, visible=bool(banner)),
+            gr.Tab(visible=("typical_phrases_tab" in enabled)),
+            gr.Tab(visible=("chatbot_tab" in enabled)),
+            gr.Tab(visible=("ambiguous_references_tab" in enabled)),
+            gr.Tab(visible=("validator_tab" in enabled)),
+            gr.Tab(visible=("typical_phrases_validator_tab" in enabled)),
+            gr.Tab(visible=("logs_data_tab" in enabled)),
+        )
+
+    iface.load(
+        fn=apply_workshop_config_on_load,
+        inputs=None,
+        outputs=[
+            workshop_banner,
+            typical_phrases_tab,
+            chatbot_tab,
+            ambiguous_references_tab,
+            validator_tab,
+            typical_phrases_validator_tab,
+            logs_data_tab,
+        ],
+    )
+
+clear_active_assignments()
+
 iface.queue(
     max_size=QUEUE_MAX_SIZE,
     default_concurrency_limit=DEFAULT_CONCURRENCY_LIMIT
 )
 
-iface.launch(
-    server_port=cmd_line_args['port'],
-    max_threads = MAX_THREADS
-)
+admin_app = FastAPI(title="EDIA Admin")
+admin_app.include_router(admin_router)
+
+
+def _start_admin_server() -> None:
+    admin_port = int(os.getenv("EDIA_ADMIN_PORT", "7861"))
+    if admin_port <= 0:
+        return
+    config = uvicorn.Config(
+        admin_app,
+        host=os.getenv("GRADIO_SERVER_NAME", "0.0.0.0"),
+        port=admin_port,
+        log_level="warning",
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+    )
+    server = uvicorn.Server(config)
+    server.install_signal_handlers = lambda: None
+    thread = threading.Thread(target=server.run, name="edia-admin-server", daemon=True)
+    thread.start()
+
+
+if __name__ == "__main__":
+    _start_admin_server()
+    iface.launch(
+        server_name=os.getenv("GRADIO_SERVER_NAME", "0.0.0.0"),
+        server_port=cmd_line_args["port"],
+        max_threads=MAX_THREADS,
+    )

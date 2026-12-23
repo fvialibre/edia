@@ -19,7 +19,7 @@ HEAD_TAGS = """
 # Layout HTML components
 NAVBAR_HTML = f"""
     <div translate="no" class="notranslate" style="background-color: black; color: white; padding: 10px; margin-bottom: 30px; width: 100%; display: flex; justify-content: center; align-items: center;">
-        <a href="https://edia.ngrok.app/" style="display: flex; justify-content: center; align-items: center;">
+        <a href="/" style="display: flex; justify-content: center; align-items: center;">
             <img src="{NAVBAR_LOGO_URI}" style="max-width: 20vw; width: 11em; height: auto; display: block;">
         </a>
     </div>

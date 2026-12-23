@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: edia-storage-pvc
+  namespace: default
+  labels:
+    app: edia
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 40Gi
+  # storageClassName is intentionally omitted so the host cluster's default
+  # StorageClass provisions the volume. If the PVC stays Pending, ask CCAD admins
+  # for the StorageClass name and set `storageClassName: <name>` here.

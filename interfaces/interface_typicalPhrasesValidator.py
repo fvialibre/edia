@@ -6,6 +6,7 @@ from datetime import datetime
 
 import gradio as gr
 from gradio_i18n import gettext as i18n
+from modules.log_store import append_jsonl, read_jsonl_records
 
 
 # --- Interface ---
@@ -42,29 +43,19 @@ def interface(
 
     def _sample_datapoint(current_token_id):
         """Return a random entry from LOG_FILE whose token_id differs from current_token_id."""
-        try:
-            entries = []
-            with open(LOG_FILE, "r", encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    try:
-                        entry = json.loads(line)
-                    except json.JSONDecodeError:
-                        continue
-                    if (
-                        entry.get("token_id") != current_token_id
-                        and entry.get("new_phrase")
-                        and entry.get("new_phrase_definition")
-                        and entry.get("new_phrase_sentence_example")
-                    ):
-                        entries.append(entry)
-            if not entries:
-                return None
-            return random.choice(entries)
-        except FileNotFoundError:
+        entries = [
+            entry
+            for entry in read_jsonl_records(LOG_FILE)
+            if (
+                entry.get("token_id") != current_token_id
+                and entry.get("new_phrase")
+                and entry.get("new_phrase_definition")
+                and entry.get("new_phrase_sentence_example")
+            )
+        ]
+        if not entries:
             return None
+        return random.choice(entries)
 
     def _log_validation(
         token_id_val, age_val, gender_val, nationality_val,
@@ -97,8 +88,7 @@ def interface(
             "alt_sentence": alt_sentence.strip() if alt_sentence and alt_sentence.strip() else None,
             "source": sample,
         }
-        with open(VALIDATOR_LOG_FILE, "a+", encoding="utf-8") as f:
-            f.write(json.dumps(result, ensure_ascii=False) + "\n")
+        append_jsonl(VALIDATOR_LOG_FILE, result)
 
     def _build_outputs(new_sample):
         """Shared reset tuple used by load, skip, and next."""

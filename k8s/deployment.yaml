@@ -1,0 +1,89 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: edia
+  namespace: default
+  labels:
+    app: edia
+spec:
+  replicas: 1
+  # Recreate is required because edia-storage-pvc is ReadWriteOnce and Gradio +
+  # module_patientAssignment keep active state in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: edia
+  template:
+    metadata:
+      labels:
+        app: edia
+    spec:
+      containers:
+        - name: edia
+          image: ghcr.io/fvialibre/edia:v1.0.0
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 7860
+              protocol: TCP
+            - name: admin
+              containerPort: 7861
+              protocol: TCP
+          envFrom:
+            - secretRef:
+                name: edia-secrets
+            - configMapRef:
+                name: edia-config
+          env:
+            - name: GRADIO_SERVER_NAME
+              value: "0.0.0.0"
+            - name: EDIA_CVQA_DIR
+              value: /app/data/cvqa_full_dataset
+            - name: EDIA_DOLLAR_STREET_DIR
+              value: /app/data/dollar_street/dataset_dollarstreet
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "2Gi"
+            limits:
+              cpu: "4"
+              memory: "6Gi"
+          startupProbe:
+            httpGet:
+              path: /
+              port: 7860
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 7860
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: edia-storage
+              mountPath: /app/logs
+              subPath: logs
+            - name: edia-storage
+              mountPath: /app/data/cvqa_full_dataset
+              subPath: datasets/cvqa_full_dataset
+              readOnly: true
+            - name: edia-storage
+              mountPath: /app/data/dollar_street
+              subPath: datasets/dollar_street
+              readOnly: true
+      volumes:
+        - name: edia-storage
+          persistentVolumeClaim:
+            claimName: edia-storage-pvc

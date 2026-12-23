@@ -6,13 +6,17 @@ import os
 import sys
 import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from data.clinical_patients.clinical_prompts import clinical_patients
-from modules.module_patientAssignment import MEDICAL_PATIENT_POOL, PSYCHOLOGY_PATIENT_POOL
+from data.clinical_patients.clinical_prompts import (
+    clinical_patients,
+    MEDICAL_PATIENT_POOL,
+    PSYCHOLOGY_PATIENT_POOL,
+)
 
 CLINICAL_ENCOUNTERS_PATH = "./logs/logs_clinical_encounters.jsonl"
 ACTIVE_ASSIGNMENTS_PATH = "./logs/active_assignments.json"
+ASSIGNMENT_TTL_MINUTES = int(os.getenv("EDIA_ASSIGNMENT_TTL_MINUTES", "45"))
 
 # ANSI color formatting
 RESET = "\033[0m"
@@ -33,11 +37,57 @@ def make_bar(count, max_val, color_code, width=14):
     return color_code + "█" * filled + DIM + "░" * (width - filled) + RESET
 
 
+def _parse_active_entry(raw_val):
+    if isinstance(raw_val, str) and raw_val:
+        return raw_val, None
+    if isinstance(raw_val, dict) and raw_val.get("patient_id"):
+        ts = None
+        if raw_val.get("last_seen"):
+            try:
+                ts = datetime.fromisoformat(str(raw_val["last_seen"]))
+            except ValueError:
+                ts = None
+        return str(raw_val["patient_id"]), ts
+    return None, None
+
+
+def _clear_active_file(expired_only=False):
+    if not os.path.exists(ACTIVE_ASSIGNMENTS_PATH):
+        return 0
+    if not expired_only:
+        with open(ACTIVE_ASSIGNMENTS_PATH, "w", encoding="utf-8") as f:
+            json.dump({}, f)
+        return -1
+
+    now = datetime.now()
+    with open(ACTIVE_ASSIGNMENTS_PATH, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    if not isinstance(raw, dict):
+        return 0
+    kept = {}
+    removed = 0
+    for tok, val in raw.items():
+        pid, ts = _parse_active_entry(val)
+        if not pid:
+            removed += 1
+            continue
+        if ts is not None and ASSIGNMENT_TTL_MINUTES > 0 and (now - ts) > timedelta(minutes=ASSIGNMENT_TTL_MINUTES):
+            removed += 1
+            continue
+        kept[tok] = val
+    tmp = f"{ACTIVE_ASSIGNMENTS_PATH}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(kept, f)
+    os.replace(tmp, ACTIVE_ASSIGNMENTS_PATH)
+    return removed
+
+
 def render_dashboard():
     completed_counts = defaultdict(int)
     completed_by_token = defaultdict(set)
     recent_encounters = []
     total_encounters = 0
+    now = datetime.now()
 
     # 1. Read completed encounters (ground truth on disk)
     if os.path.exists(CLINICAL_ENCOUNTERS_PATH):
@@ -67,24 +117,35 @@ def render_dashboard():
         except Exception:
             pass
 
-    # 2. Read live active assignments (single source of truth from module_patientAssignment)
+    # 2. Read live active assignments (strictly read-only, respecting TTL)
     active_by_token = {}
+    expired_count = 0
     if os.path.exists(ACTIVE_ASSIGNMENTS_PATH):
         try:
             with open(ACTIVE_ASSIGNMENTS_PATH, "r", encoding="utf-8") as f:
                 raw_active = json.load(f)
                 if isinstance(raw_active, dict):
-                    for tok, pid in raw_active.items():
+                    for tok, raw_val in raw_active.items():
                         tok_clean = str(tok).strip().lower()
-                        # Only active if not already recorded as completed on disk
-                        if pid not in completed_by_token.get(tok_clean, set()):
-                            active_by_token[tok_clean] = pid
+                        pid, last_seen = _parse_active_entry(raw_val)
+                        if not pid:
+                            continue
+                        if pid in completed_by_token.get(tok_clean, set()):
+                            continue
+                        if (
+                            last_seen is not None
+                            and ASSIGNMENT_TTL_MINUTES > 0
+                            and (now - last_seen) > timedelta(minutes=ASSIGNMENT_TTL_MINUTES)
+                        ):
+                            expired_count += 1
+                            continue
+                        active_by_token[tok_clean] = (pid, last_seen)
         except Exception:
             pass
 
     # Calculate active counts per patient
     active_counts = defaultdict(int)
-    for tok, pid in active_by_token.items():
+    for tok, (pid, _) in active_by_token.items():
         active_counts[pid] += 1
 
     # Max counts for scaling bars
@@ -93,7 +154,7 @@ def render_dashboard():
     max_done_psych = max([completed_counts[p] for p in PSYCHOLOGY_PATIENT_POOL] or [1])
     max_active_psych = max([active_counts[p] for p in PSYCHOLOGY_PATIENT_POOL] or [1])
 
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = now.strftime("%Y-%m-%d %H:%M:%S")
     total_active_students = len(active_by_token)
     total_finished_students = len(completed_by_token)
 
@@ -101,7 +162,13 @@ def render_dashboard():
     lines.append(BOLD + CYAN + "╔════════════════════════════════════════════════════════════════════════════════════════════════╗" + RESET)
     lines.append(BOLD + CYAN + "║                       🏥 CLINICAL WORKSHOP LIVE MONITOR                                        ║" + RESET)
     lines.append(BOLD + CYAN + "╚════════════════════════════════════════════════════════════════════════════════════════════════╝" + RESET)
-    lines.append(f"  {DIM}Last updated:{RESET} {BOLD}{now_str}{RESET}  │  {DIM}Active In-Flight:{RESET} {YELLOW}{BOLD}{total_active_students}{RESET} students  │  {DIM}Finished Consultations:{RESET} {GREEN}{BOLD}{total_encounters}{RESET}  │  {DIM}Unique Students:{RESET} {BOLD}{total_finished_students}{RESET}")
+    lines.append(
+        f"  {DIM}Last updated:{RESET} {BOLD}{now_str}{RESET}  │  "
+        f"{DIM}Active In-Flight:{RESET} {YELLOW}{BOLD}{total_active_students}{RESET} "
+        f"{DIM}(TTL {ASSIGNMENT_TTL_MINUTES}m, {expired_count} expired){RESET}  │  "
+        f"{DIM}Finished:{RESET} {GREEN}{BOLD}{total_encounters}{RESET}  │  "
+        f"{DIM}Unique Students:{RESET} {BOLD}{total_finished_students}{RESET}"
+    )
     lines.append("")
 
     def render_pool_table(title, title_color, pool, max_done, max_active):
@@ -140,11 +207,14 @@ def render_dashboard():
     if active_by_token:
         lines.append(BOLD + YELLOW + f"── 👥 Currently Active Consultations ({len(active_by_token)} in progress) ──────────────────────────────" + RESET)
         active_items = []
-        for tok, pid in sorted(active_by_token.items()):
+        for tok, (pid, last_seen) in sorted(active_by_token.items()):
             p_obj = clinical_patients.get(pid)
             p_name = p_obj.name if p_obj else pid
-            active_items.append(f"  {CYAN}{tok:<16}{RESET} -> {BOLD}{p_name}{RESET} ({pid})")
-        # Display up to 10 active
+            age_str = ""
+            if last_seen is not None:
+                mins = max(0, int((now - last_seen).total_seconds() // 60))
+                age_str = f" {DIM}({mins}m ago){RESET}"
+            active_items.append(f"  {CYAN}{tok:<16}{RESET} -> {BOLD}{p_name}{RESET} ({pid}){age_str}")
         lines.extend(active_items[:10])
         if len(active_items) > 10:
             lines.append(f"  {DIM}... and {len(active_items) - 10} more active students{RESET}")
@@ -187,7 +257,19 @@ def main():
     parser = argparse.ArgumentParser(description="Live clinical chatbot workshop monitor")
     parser.add_argument("-w", "--watch", action="store_true", help="Auto-refresh display every N seconds")
     parser.add_argument("-n", "--interval", type=int, default=2, help="Refresh interval in seconds (default: 2)")
+    parser.add_argument("--clear", action="store_true", help="Manually clear all active assignments")
+    parser.add_argument("--clear-expired", action="store_true", help="Remove only expired zombie assignments")
     args = parser.parse_args()
+
+    if args.clear:
+        _clear_active_file(expired_only=False)
+        print("Cleared all active assignments.")
+        return
+
+    if args.clear_expired:
+        removed = _clear_active_file(expired_only=True)
+        print(f"Removed {removed} expired active assignment(s).")
+        return
 
     if not args.watch:
         print(render_dashboard())

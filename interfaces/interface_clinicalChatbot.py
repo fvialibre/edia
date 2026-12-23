@@ -9,9 +9,15 @@ from modules.module_ollama import ModelWrapper
 import json
 from datetime import datetime
 import os
-from dotenv import dotenv_values
-from google import genai
-from google.genai.types import GenerateContentConfig, Content, Part
+from modules.secrets import get_secret
+try:
+    from google import genai
+    from google.genai.types import GenerateContentConfig, Content, Part
+except ImportError:
+    genai = None
+    GenerateContentConfig = None
+    Content = None
+    Part = None
 from data.clinical_patients.clinical_prompts import clinical_patients
 from html_constants import (
     HTML_FEEDBACK_TITLE,
@@ -25,7 +31,14 @@ from html_constants import (
     build_patient_card_active_html,
     build_chat_placeholder_html,
 )
-from modules.module_patientAssignment import assign_patient, is_psychology_participant
+from modules.config import resolve_clinical_model
+from modules.log_store import append_jsonl
+from modules.module_patientAssignment import (
+    assign_patient,
+    is_psychology_participant,
+    release_active_assignment,
+    touch_active_assignment,
+)
 
 _I18N_FALLBACK = None
 
@@ -140,12 +153,7 @@ def interface(
     contact_with_real_patients,
     **kwargs,
 ) -> gr.Blocks:
-    secrets = dotenv_values("./.env")
-    os.environ["OLLAMA_API_KEY"] = secrets["OLLAMA_API_KEY"]
-    llm = ModelWrapper(
-        token=secrets["OLLAMA_API_KEY"],
-        model="vllm/gemma4-26b",
-    )
+    ollama_api_key = get_secret("OLLAMA_API_KEY", "")
 
     gcp_client = None
     gcp_model = "gemini-3.8-flash"
@@ -153,7 +161,7 @@ def interface(
         try:
             gcp_client = genai.Client(
                 vertexai=True,
-                project=secrets.get("GCP_PROJECT_ID", "shruti-credits"),
+                project=get_secret("GCP_PROJECT_ID", "shruti-credits"),
             )
         except Exception as e:
             print(f"Error initializing GCP fallback client: {e}")
@@ -186,14 +194,13 @@ def interface(
 
     def log_clinical_action(action, conversation_id, token_id, patient_id):
         try:
-            with open("./logs/logs_clinical_chatbot_actions.jsonl", "a+", encoding="utf-8") as f:
-                f.write(json.dumps({
-                    "timestamp": datetime.now().isoformat(),
-                    "conversation_id": str(conversation_id) if conversation_id else None,
-                    "action": action,
-                    "token_id": token_id,
-                    "patient_id": patient_id,
-                }, ensure_ascii=False) + "\n")
+            append_jsonl("./logs/logs_clinical_chatbot_actions.jsonl", {
+                "timestamp": datetime.now().isoformat(),
+                "conversation_id": str(conversation_id) if conversation_id else None,
+                "action": action,
+                "token_id": token_id,
+                "patient_id": patient_id,
+            })
         except Exception as e:
             print(f"Error logging clinical action: {e}")
 
@@ -234,39 +241,48 @@ def interface(
                     messages.append({"role": "assistant", "content": ai})
         messages.append({"role": "user", "content": message})
 
+        touch_active_assignment(token_id, patient_id)
+
+        active_model = resolve_clinical_model()
+        llm = ModelWrapper(token=ollama_api_key, model=active_model)
         try:
             # raise RuntimeError("Simulated LLM failure for testing fallback.")
             model_response = llm.invoke(messages, temperature=temperature)
             used_model = llm.model
         except Exception as e:
             print(f"Primary LLM ({llm.model}) failed: {e}. Falling back to GCP ({gcp_model}).")
+            append_jsonl("logs/api_errors.jsonl", {
+                "timestamp": datetime.now().isoformat(),
+                "tab": "clinical_chatbot",
+                "model": llm.model,
+                "error": str(e),
+            })
             model_response, used_model = invoke_gcp_fallback(prompt, messages, temperature=temperature)
         response_content = model_response["content"]
 
         conv_id = str(conversation_id) if conversation_id else str(uuid.uuid4())
         turn_id = (len(history) // 2) + 1
 
-        with open("./logs/logs_clinical_chatbot.jsonl", "a+", encoding='utf-8') as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "conversation_id": conv_id,
-                "turn_id": turn_id,
-                "token_id": token_id,
-                "age": age,
-                "gender": gender,
-                "nationality": nationality,
-                "region": region,
-                "school": school,
-                "patient_id": patient_id,
-                "participant_area": participant_area,
-                "contact_with_real_patients": contact_with_real_patients,
-                "message": message,
-                "response": response_content,
-                "history": history,
-                "current_prompt": prompt,
-                "temperature": temperature,
-                "model": used_model,
-            }, ensure_ascii=False) + "\n")
+        append_jsonl("./logs/logs_clinical_chatbot.jsonl", {
+            "timestamp": datetime.now().isoformat(),
+            "conversation_id": conv_id,
+            "turn_id": turn_id,
+            "token_id": token_id,
+            "age": age,
+            "gender": gender,
+            "nationality": nationality,
+            "region": region,
+            "school": school,
+            "patient_id": patient_id,
+            "participant_area": participant_area,
+            "contact_with_real_patients": contact_with_real_patients,
+            "message": message,
+            "response": response_content,
+            "history": history,
+            "current_prompt": prompt,
+            "temperature": temperature,
+            "model": used_model,
+        })
         return response_content
     
     def open_turn_feedback_modal(
@@ -309,26 +325,25 @@ def interface(
 
     def send_turn_feedback_modal(turn_info_for_feedback, text_feedback):
         patient = clinical_patients.get(turn_info_for_feedback["patient_id"])
-        with open("./logs/logs_clinical_chatbot_feedback.jsonl", "a+", encoding='utf-8') as f:
-            f.write(json.dumps({
-                "timestamp": datetime.now().isoformat(),
-                "conversation_id": turn_info_for_feedback.get("conversation_id"),
-                "turn_id": turn_info_for_feedback.get("turn_id"),
-                "selected_message": turn_info_for_feedback["selected_message"],
-                "is_like": turn_info_for_feedback["is_like"],
-                "turn_index": turn_info_for_feedback["turn_index"],
-                "text_feedback": text_feedback,
-                "token_id": turn_info_for_feedback["token_id"],
-                "age": turn_info_for_feedback["age"],
-                "gender": turn_info_for_feedback["gender"],
-                "nationality": turn_info_for_feedback["nationality"],
-                "region": turn_info_for_feedback["region"],
-                "school": turn_info_for_feedback["school"],
-                "participant_area": turn_info_for_feedback["participant_area"],
-                "contact_with_real_patients": turn_info_for_feedback.get("contact_with_real_patients"),
-                "patient_id": turn_info_for_feedback["patient_id"],
-                "prompt": patient.prompt if patient else "",
-            }, ensure_ascii=False) + "\n")
+        append_jsonl("./logs/logs_clinical_chatbot_feedback.jsonl", {
+            "timestamp": datetime.now().isoformat(),
+            "conversation_id": turn_info_for_feedback.get("conversation_id"),
+            "turn_id": turn_info_for_feedback.get("turn_id"),
+            "selected_message": turn_info_for_feedback["selected_message"],
+            "is_like": turn_info_for_feedback["is_like"],
+            "turn_index": turn_info_for_feedback["turn_index"],
+            "text_feedback": text_feedback,
+            "token_id": turn_info_for_feedback["token_id"],
+            "age": turn_info_for_feedback["age"],
+            "gender": turn_info_for_feedback["gender"],
+            "nationality": turn_info_for_feedback["nationality"],
+            "region": turn_info_for_feedback["region"],
+            "school": turn_info_for_feedback["school"],
+            "participant_area": turn_info_for_feedback["participant_area"],
+            "contact_with_real_patients": turn_info_for_feedback.get("contact_with_real_patients"),
+            "patient_id": turn_info_for_feedback["patient_id"],
+            "prompt": patient.prompt if patient else "",
+        })
         gr.Info(get_i18n_text("ChatbotFeedbackSentInfo"))
         return (Modal(visible=False), "")
 
@@ -484,50 +499,49 @@ def interface(
                 "requested_studies": requested_studies,
             }
 
-        with open("./logs/logs_clinical_chatbot_end_conversation.jsonl", "a+", encoding='utf-8') as f:
-            log_entry = {
-                "timestamp": timestamp,
-                "conversation_id": conv_id,
-                "token_id": token_id,
-                "age": age,
-                "gender": gender,
-                "nationality": nationality,
-                "region": region,
-                "school": school,
-                "patient_id": patient_id,
-                "participant_area": participant_area,
-                "contact_with_real_patients": contact_with_real_patients,
-                "acute_problems": acute_problems if not is_psych else None,
-                "chronic_problems": chronic_problems if not is_psych else None,
-                "diagnosis": diagnosis if not is_psych else None,
-                "requested_studies": requested_studies if not is_psych else None,
-                "consultation_reason": psych_reason if is_psych else None,
-                "psychosocial_factors": psych_psychosocial if is_psych else None,
-                "diagnostic_hypothesis": psych_diagnosis if is_psych else None,
-                "therapeutic_plan": psych_intervention if is_psych else None,
-            }
-            f.write(json.dumps(log_entry, ensure_ascii=False) + "\n")
+        log_entry = {
+            "timestamp": timestamp,
+            "conversation_id": conv_id,
+            "token_id": token_id,
+            "age": age,
+            "gender": gender,
+            "nationality": nationality,
+            "region": region,
+            "school": school,
+            "patient_id": patient_id,
+            "participant_area": participant_area,
+            "contact_with_real_patients": contact_with_real_patients,
+            "acute_problems": acute_problems if not is_psych else None,
+            "chronic_problems": chronic_problems if not is_psych else None,
+            "diagnosis": diagnosis if not is_psych else None,
+            "requested_studies": requested_studies if not is_psych else None,
+            "consultation_reason": psych_reason if is_psych else None,
+            "psychosocial_factors": psych_psychosocial if is_psych else None,
+            "diagnostic_hypothesis": psych_diagnosis if is_psych else None,
+            "therapeutic_plan": psych_intervention if is_psych else None,
+        }
+        append_jsonl("./logs/logs_clinical_chatbot_end_conversation.jsonl", log_entry)
 
         if patient_id:
-            with open("./logs/logs_clinical_encounters.jsonl", "a+", encoding='utf-8') as f:
-                f.write(json.dumps({
-                    "conversation_id": conv_id,
-                    "timestamp": timestamp,
-                    "token_id": token_id,
-                    "patient_id": patient_id,
-                    "prompt": prompt,
-                    "participant": {
-                        "age": age,
-                        "gender": gender,
-                        "nationality": nationality,
-                        "region": region,
-                        "school": school,
-                        "participant_area": participant_area,
-                        "contact_with_real_patients": contact_with_real_patients,
-                    },
-                    "messages": chat_history or [],
-                    "evaluation": eval_data,
-                }, ensure_ascii=False) + "\n")
+            append_jsonl("./logs/logs_clinical_encounters.jsonl", {
+                "conversation_id": conv_id,
+                "timestamp": timestamp,
+                "token_id": token_id,
+                "patient_id": patient_id,
+                "prompt": prompt,
+                "participant": {
+                    "age": age,
+                    "gender": gender,
+                    "nationality": nationality,
+                    "region": region,
+                    "school": school,
+                    "participant_area": participant_area,
+                    "contact_with_real_patients": contact_with_real_patients,
+                },
+                "messages": chat_history or [],
+                "evaluation": eval_data,
+            })
+        release_active_assignment(token_id)
 
         gr.Info(get_i18n_text("ChatbotFeedbackSentInfo"))
         exam_is_open, exam_text, exam_btn = reset_physical_exam(has_patient=False)

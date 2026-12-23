@@ -235,12 +235,66 @@ def test_clear_active_assignments():
             data = json.load(f)
         assert len(data) == 1
         assert "user_active" in data
+        assert "patient_id" in data["user_active"]
+        assert "last_seen" in data["user_active"]
 
         pa.clear_active_assignments()
         with open(active_path, "r", encoding="utf-8") as f:
             cleared_data = json.load(f)
         assert cleared_data == {}
         assert len(pa._active_by_token) == 0
+
+
+def test_ttl_expiration_and_heartbeat_refresh():
+    """Zombie assignments older than TTL expire automatically; touched ones stay active."""
+    from datetime import datetime, timedelta
+
+    with isolated_test_env():
+        pid_stale = assign_patient("zombie_user", participant_area="ClinicalChatbotMedicalStudent")
+        pid_fresh = assign_patient("active_user", participant_area="ClinicalChatbotMedicalStudent")
+
+        old_ts = (datetime.now() - timedelta(minutes=pa.ASSIGNMENT_TTL_MINUTES + 10)).isoformat()
+        with pa._lock:
+            pa._active_by_token["zombie_user"]["last_seen"] = old_ts
+            pa._active_by_token["active_user"]["last_seen"] = old_ts
+
+        # Heartbeat refreshes active_user so it survives pruning
+        pa.touch_active_assignment("active_user", pid_fresh)
+        removed = pa.prune_expired_assignments()
+        assert removed == 1
+
+        active = pa.get_active_assignments()
+        assert "zombie_user" not in active
+        assert "active_user" in active
+        assert active["active_user"]["patient_id"] == pid_fresh
+        assert pid_stale in MEDICAL_PATIENT_POOL
+
+
+def test_release_active_assignment():
+    """Releasing a token removes it immediately from active tracking."""
+    with isolated_test_env() as (_, active_path):
+        assign_patient("finishing_user", participant_area="ClinicalChatbotMedicalStudent")
+        assert "finishing_user" in pa.get_active_assignments()
+        pa.release_active_assignment("finishing_user")
+        assert "finishing_user" not in pa.get_active_assignments()
+        with open(active_path, "r", encoding="utf-8") as f:
+            assert json.load(f) == {}
+
+
+def test_workshop_dashboard_import_is_readonly():
+    """Importing workshop_dashboard must never wipe active_assignments.json."""
+    import importlib
+
+    with isolated_test_env() as (_, active_path):
+        assign_patient("live_student", participant_area="ClinicalChatbotMedicalStudent")
+        before = json.load(open(active_path, "r", encoding="utf-8"))
+        assert "live_student" in before
+
+        import workshop_dashboard
+        importlib.reload(workshop_dashboard)
+
+        after = json.load(open(active_path, "r", encoding="utf-8"))
+        assert after == before
 
 
 if __name__ == "__main__":
@@ -258,4 +312,10 @@ if __name__ == "__main__":
     test_crash_recovery_from_log_file()
     print("Running test_clear_active_assignments...")
     test_clear_active_assignments()
-    print("\nALL 7 TESTS PASSED SUCCESSFULLY!")
+    print("Running test_ttl_expiration_and_heartbeat_refresh...")
+    test_ttl_expiration_and_heartbeat_refresh()
+    print("Running test_release_active_assignment...")
+    test_release_active_assignment()
+    print("Running test_workshop_dashboard_import_is_readonly...")
+    test_workshop_dashboard_import_is_readonly()
+    print("\nALL 10 TESTS PASSED SUCCESSFULLY!")

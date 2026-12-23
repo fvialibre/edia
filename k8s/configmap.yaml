@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: edia-config
+  namespace: default
+  labels:
+    app: edia
+data:
+  EDIA_LLM_API_URL: "https://chat.ccad.unc.edu.ar/api/chat/completions"
+  # Dynamic discovery queries /api/models every 5 minutes and automatically adapts
+  # if CCAD adds, removes, or renames chat models (filtering out tei/* embeddings/rerankers).
+  EDIA_MODEL_DISCOVERY_TTL_SECONDS: "300"
+  # Preferred model priorities (used first when available on CCAD; auto-falls back otherwise)
+  EDIA_CHATBOT_MODEL: "vllm/gemma4-26b"
+  EDIA_CLINICAL_MODEL: "vllm/gemma4-26b"
+  EDIA_COMPARISON_MODELS: "vllm/gemma4-26b,vllm/qwen4-35b,vllm/inkling2-mini"
+  EDIA_TYPICAL_PHRASES_MODELS: "vllm/gemma4-26b,vllm/qwen4-35b,vllm/inkling2-mini"
+  EDIA_ASSIGNMENT_TTL_MINUTES: "45"
+  # Leave EDIA_ENABLED_TABS empty to enable all 8 tabs, or pass a comma-separated subset.
+  # Live changes saved in /admin override these defaults without restarting the pod.
+  EDIA_ENABLED_TABS: ""
+  EDIA_BANNER_MD: ""
