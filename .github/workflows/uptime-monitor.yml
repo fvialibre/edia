@@ -5,16 +5,23 @@ on:
     - cron: "*/15 * * * *"
   workflow_dispatch:
 
+permissions:
+  issues: write
+
 jobs:
   check-endpoints:
     runs-on: ubuntu-latest
     steps:
-      - name: Check production, staging, and legacy HTTPS + TLS expiry
+      - name: Check production, staging, and legacy HTTPS + TLS expiry (alert on state change only)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          FAILED=0
           MIN_DAYS=14
           MIN_SECS=$((MIN_DAYS * 86400))
+          ERRORS=""
 
           for host in \
             app.edia.kube.ccad.unc.edu.ar \
@@ -24,20 +31,67 @@ jobs:
             url="https://${host}/"
             code=$(curl -sS -m 20 -o /dev/null -w "%{http_code}" "${url}" || echo "000")
             if [ "${code}" != "200" ]; then
-              echo "::error::${url} returned HTTP ${code} (expected 200)"
-              FAILED=1
+              echo "[FAIL] ${url} -> HTTP ${code}"
+              ERRORS="${ERRORS}- **${url}** returned HTTP \`${code}\` (expected \`200\`)\n"
             else
               echo "[OK] ${url} -> HTTP 200"
             fi
 
             if ! echo | openssl s_client -servername "${host}" -connect "${host}:443" 2>/dev/null \
               | openssl x509 -noout -checkend "${MIN_SECS}" >/dev/null 2>&1; then
-              echo "::error::TLS certificate for ${host} expires in fewer than ${MIN_DAYS} days (or TLS handshake failed)"
-              FAILED=1
+              echo "[FAIL] ${host} TLS cert expires in <${MIN_DAYS} days or handshake failed"
+              ERRORS="${ERRORS}- **${host}** TLS certificate expires in <${MIN_DAYS} days (or TLS handshake failed)\n"
             else
               enddate=$(echo | openssl s_client -servername "${host}" -connect "${host}:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null || true)
               echo "[OK] ${host} TLS valid (${enddate})"
             fi
           done
 
-          exit "${FAILED}"
+          OPEN_ISSUE=$(curl -sS \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/issues?state=open&per_page=50" \
+            | python3 -c '
+          import sys, json
+          for it in json.load(sys.stdin):
+              if it.get("title") == "[Uptime Alert] EDIA service down":
+                  print(it["number"])
+                  break
+          ')
+
+          NOW_UTC="$(date -u '+%Y-%m-%d %H:%M UTC')"
+
+          if [ -n "${ERRORS}" ]; then
+            if [ -z "${OPEN_ISSUE}" ]; then
+              echo "State change UP -> DOWN: opening alert issue and failing workflow to trigger one email."
+              BODY=$(printf "Detected outage at **%s**:\n\n%b\nWorkflow run: %s" "${NOW_UTC}" "${ERRORS}" "${RUN_URL}")
+              PAYLOAD=$(python3 -c 'import json, sys; print(json.dumps({"title": "[Uptime Alert] EDIA service down", "body": sys.argv[1]}))' "${BODY}")
+              curl -sS -X POST \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPO}/issues" \
+                -d "${PAYLOAD}" >/dev/null
+              exit 1
+            else
+              echo "Still DOWN (tracked in issue #${OPEN_ISSUE}); suppressing duplicate email notification."
+              exit 0
+            fi
+          else
+            if [ -n "${OPEN_ISSUE}" ]; then
+              echo "State change DOWN -> UP: closing issue #${OPEN_ISSUE}."
+              BODY="All EDIA endpoints (\`app\`, \`staging\`, \`legacy\`) and TLS certificates are healthy again as of **${NOW_UTC}**."
+              PAYLOAD=$(python3 -c 'import json, sys; print(json.dumps({"body": sys.argv[1]}))' "${BODY}")
+              curl -sS -X POST \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPO}/issues/${OPEN_ISSUE}/comments" \
+                -d "${PAYLOAD}" >/dev/null
+              curl -sS -X PATCH \
+                -H "Authorization: Bearer ${GH_TOKEN}" \
+                -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/repos/${REPO}/issues/${OPEN_ISSUE}" \
+                -d '{"state":"closed"}' >/dev/null
+            else
+              echo "All endpoints healthy (no open alert issue)."
+            fi
+          fi
