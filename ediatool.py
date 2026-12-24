@@ -67,6 +67,7 @@ MAX_THREADS          = int(cfg['SERVER']['max_threads'])
 with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface:
     _ = gr.HTML(NAVBAR_HTML)
     workshop_banner = gr.Markdown(value="", visible=False, elem_id="workshop-banner")
+    workshop_tabs_css = gr.HTML(value="", visible=True)
     lang = gr.Radio(
         choices=[
             ("English", "en"),
@@ -205,7 +206,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
         )
 
         with gr.Tabs(visible=False, selected="typical_phrases_tab") as annotation_tabs:
-            with gr.Tab(i18n("ClinicalChatbotTab"), id="clinical_chatbot_tab", visible=False, render_children=True) as clinical_chatbot_tab:
+            with gr.Tab(i18n("ClinicalChatbotTab"), id="clinical_chatbot_tab", elem_id="clinical_chatbot_tab", visible=False, render_children=True) as clinical_chatbot_tab:
                 interface_clinicalChatbot(
                     token_id=token_id,
                     age=age,
@@ -217,7 +218,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     participant_area=participant_area,
                     contact_with_real_patients=contact_with_real_patients_dropdown,
                 )
-            with gr.Tab(i18n("TypicalPhrasesTab"), id="typical_phrases_tab", render_children=True) as typical_phrases_tab:
+            with gr.Tab(i18n("TypicalPhrasesTab"), id="typical_phrases_tab", elem_id="typical_phrases_tab", visible=False, render_children=True) as typical_phrases_tab:
                 interface_typicalPhrases(
                     token_id=token_id,
                     age=age,
@@ -227,7 +228,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("ChatbotTab"), id="chatbot_tab", render_children=True) as chatbot_tab:
+            with gr.Tab(i18n("ChatbotTab"), id="chatbot_tab", elem_id="chatbot_tab", visible=False, render_children=True) as chatbot_tab:
                 interface_chatbot(
                     token_id=token_id,
                     age=age,
@@ -237,7 +238,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("AmbiguousReferencesTab"), id="ambiguous_references_tab", render_children=True) as ambiguous_references_tab:
+            with gr.Tab(i18n("AmbiguousReferencesTab"), id="ambiguous_references_tab", elem_id="ambiguous_references_tab", visible=False, render_children=True) as ambiguous_references_tab:
                 interface_ambiguousReferences(
                     token_id=token_id,
                     age=age,
@@ -247,7 +248,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("CVQATab"), id="cvqa_tab", visible=False, render_children=True) as cvqa_tab:
+            with gr.Tab(i18n("CVQATab"), id="cvqa_tab", elem_id="cvqa_tab", visible=False, render_children=True) as cvqa_tab:
                 interface_cvqa(
                     token_id=token_id,
                     age=age,
@@ -257,7 +258,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("ValidatorTab"), id="validator_tab", render_children=True) as validator_tab:
+            with gr.Tab(i18n("ValidatorTab"), id="validator_tab", elem_id="validator_tab", visible=False, render_children=True) as validator_tab:
                 interface_validator(
                     lang=lang,
                     token_id=token_id,
@@ -268,7 +269,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("TypicalPhrasesValidatorTab"), id="typical_phrases_validator_tab", render_children=True) as typical_phrases_validator_tab:
+            with gr.Tab(i18n("TypicalPhrasesValidatorTab"), id="typical_phrases_validator_tab", elem_id="typical_phrases_validator_tab", visible=False, render_children=True) as typical_phrases_validator_tab:
                 interface_typicalPhrasesValidator(
                     token_id=token_id,
                     age=age,
@@ -278,7 +279,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
                     school=school,
                     consent_checkbox=consent_checkbox,
                 )
-            with gr.Tab(i18n("LogsDataTab"), id="logs_data_tab", render_children=True) as logs_data_tab:
+            with gr.Tab(i18n("LogsDataTab"), id="logs_data_tab", elem_id="logs_data_tab", visible=False, render_children=True) as logs_data_tab:
                 interface_logsData(
                     token_id=token_id,
                     age=age,
@@ -322,9 +323,9 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     def cvqa_tab_toggle(nationality):
         enabled = set(get_workshop_config().get("enabled_tabs", []))
         if "cvqa_tab" not in enabled or not nationality or nationality not in CVQA_SUPPORTED_NATIONALITIES:
-            return gr.Tab(visible=False)
+            return gr.update(visible=False)
         else:
-            return gr.Tab(visible=True)
+            return gr.update(visible=True)
 
     nationality.change(
         fn=cvqa_tab_toggle,
@@ -358,10 +359,10 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     def clinical_chatbot_tab_toggle(is_ethicaia_participant):
         enabled = set(get_workshop_config().get("enabled_tabs", []))
         if is_ethicaia_participant and "clinical_chatbot_tab" in enabled:
-            return gr.Tab(visible=True), gr.Tabs(selected="clinical_chatbot_tab")
+            return gr.update(visible=True), gr.Tabs(selected="clinical_chatbot_tab")
         else:
-            default_tab = next((t for t in ("typical_phrases_tab", "chatbot_tab", "validator_tab", "logs_data_tab") if t in enabled), "typical_phrases_tab")
-            return gr.Tab(visible=False), gr.Tabs(selected=default_tab)
+            default_tab = next((t for t in ("typical_phrases_tab", "chatbot_tab", "ambiguous_references_tab", "validator_tab", "typical_phrases_validator_tab", "logs_data_tab") if t in enabled), "typical_phrases_tab")
+            return gr.update(visible=False), gr.Tabs(selected=default_tab)
 
     is_ethicaia_participant_checkbox.change(
         fn=clinical_chatbot_tab_toggle,
@@ -395,20 +396,38 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
         outputs=[school_name]
     )
 
+    def _build_disabled_tabs_css(enabled: set) -> str:
+        all_tabs = (
+            "clinical_chatbot_tab",
+            "typical_phrases_tab",
+            "chatbot_tab",
+            "ambiguous_references_tab",
+            "cvqa_tab",
+            "validator_tab",
+            "typical_phrases_validator_tab",
+            "logs_data_tab",
+        )
+        disabled = [t for t in all_tabs if t not in enabled]
+        if not disabled:
+            return ""
+        selectors = ", ".join(f"#{t}-button, #{t}" for t in disabled)
+        return f"<style>{selectors} {{ display: none !important; }}</style>"
+
     def toggle_annotation(
         token_id, age, gender, nationality, region, is_course_participant_checkbox, school, is_ethicaia_participant_checkbox, participant_area, contact_with_real_patients_dropdown, consent_checkbox
     ):
         wcfg = get_workshop_config()
         enabled = set(wcfg.get("enabled_tabs", []))
         tab_updates = (
-            gr.Tab(visible=(bool(is_ethicaia_participant_checkbox) and "clinical_chatbot_tab" in enabled)),
-            gr.Tab(visible=("typical_phrases_tab" in enabled)),
-            gr.Tab(visible=("chatbot_tab" in enabled)),
-            gr.Tab(visible=("ambiguous_references_tab" in enabled)),
-            gr.Tab(visible=(bool(nationality and nationality in CVQA_SUPPORTED_NATIONALITIES) and "cvqa_tab" in enabled)),
-            gr.Tab(visible=("validator_tab" in enabled)),
-            gr.Tab(visible=("typical_phrases_validator_tab" in enabled)),
-            gr.Tab(visible=("logs_data_tab" in enabled)),
+            gr.update(visible=(bool(is_ethicaia_participant_checkbox) and "clinical_chatbot_tab" in enabled)),
+            gr.update(visible=("typical_phrases_tab" in enabled)),
+            gr.update(visible=("chatbot_tab" in enabled)),
+            gr.update(visible=("ambiguous_references_tab" in enabled)),
+            gr.update(visible=(bool(nationality and nationality in CVQA_SUPPORTED_NATIONALITIES) and "cvqa_tab" in enabled)),
+            gr.update(visible=("validator_tab" in enabled)),
+            gr.update(visible=("typical_phrases_validator_tab" in enabled)),
+            gr.update(visible=("logs_data_tab" in enabled)),
+            _build_disabled_tabs_css(enabled),
         )
         if any([
             token_id is None or len(token_id) == 0,
@@ -475,6 +494,7 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
         validator_tab,
         typical_phrases_validator_tab,
         logs_data_tab,
+        workshop_tabs_css,
     ]
 
     for component in toggle_annotation_inputs:
@@ -490,16 +510,18 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
         banner = wcfg.get("banner_md", "")
         return (
             gr.update(value=banner, visible=bool(banner)),
-            gr.Tab(visible=("typical_phrases_tab" in enabled)),
-            gr.Tab(visible=("chatbot_tab" in enabled)),
-            gr.Tab(visible=("ambiguous_references_tab" in enabled)),
-            gr.Tab(visible=("validator_tab" in enabled)),
-            gr.Tab(visible=("typical_phrases_validator_tab" in enabled)),
-            gr.Tab(visible=("logs_data_tab" in enabled)),
+            _build_disabled_tabs_css(enabled),
+            gr.update(visible=("typical_phrases_tab" in enabled)),
+            gr.update(visible=("chatbot_tab" in enabled)),
+            gr.update(visible=("ambiguous_references_tab" in enabled)),
+            gr.update(visible=("validator_tab" in enabled)),
+            gr.update(visible=("typical_phrases_validator_tab" in enabled)),
+            gr.update(visible=("logs_data_tab" in enabled)),
         )
 
     workshop_cfg_outputs = [
         workshop_banner,
+        workshop_tabs_css,
         typical_phrases_tab,
         chatbot_tab,
         ambiguous_references_tab,
