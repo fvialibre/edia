@@ -45,7 +45,7 @@ jobs:
 
       - name: Install dependencies and test tools
         run: |
-          pip install --no-cache-dir -r requirements.txt pytest httpx
+          pip install -r requirements.txt pytest httpx
 
       - name: Run full EDIA test suite
         run: pytest -v
