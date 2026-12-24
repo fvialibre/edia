@@ -44,16 +44,20 @@ spec:
                   ssh ${SSH_OPTS} "${BACKUP_TARGET}" "mkdir -p ${BACKUP_REMOTE_DIR}/current/logs ${BACKUP_REMOTE_DIR}/current/legacy-logs ${BACKUP_REMOTE_DIR}/snapshots"
 
                   echo "[backup] Incremental rsync of production logs ..."
-                  rsync -az --delete -e "ssh ${SSH_OPTS}" /backup/logs/ "${BACKUP_TARGET}:${BACKUP_REMOTE_DIR}/current/logs/"
+                  CHANGES_PROD="$(rsync -az --delete --itemize-changes -e "ssh ${SSH_OPTS}" /backup/logs/ "${BACKUP_TARGET}:${BACKUP_REMOTE_DIR}/current/logs/")"
 
                   echo "[backup] Incremental rsync of legacy logs ..."
-                  rsync -az --delete -e "ssh ${SSH_OPTS}" /backup/legacy-logs/ "${BACKUP_TARGET}:${BACKUP_REMOTE_DIR}/current/legacy-logs/"
+                  CHANGES_LEGACY="$(rsync -az --delete --itemize-changes -e "ssh ${SSH_OPTS}" /backup/legacy-logs/ "${BACKUP_TARGET}:${BACKUP_REMOTE_DIR}/current/legacy-logs/")"
 
-                  echo "[backup] Saving daily compressed snapshot (${STAMP}) ..."
-                  ssh ${SSH_OPTS} "${BACKUP_TARGET}" "
-                    tar -C ${BACKUP_REMOTE_DIR}/current -czf ${BACKUP_REMOTE_DIR}/snapshots/edia-logs-${STAMP}.tar.gz logs legacy-logs &&
-                    du -sh ${BACKUP_REMOTE_DIR}/current ${BACKUP_REMOTE_DIR}/snapshots
-                  "
+                  if [ -n "${CHANGES_PROD}${CHANGES_LEGACY}" ]; then
+                    echo "[backup] Changes detected; saving compressed snapshot (${STAMP}) ..."
+                    ssh ${SSH_OPTS} "${BACKUP_TARGET}" "
+                      tar -C ${BACKUP_REMOTE_DIR}/current -czf ${BACKUP_REMOTE_DIR}/snapshots/edia-logs-${STAMP}.tar.gz logs legacy-logs &&
+                      du -sh ${BACKUP_REMOTE_DIR}/current ${BACKUP_REMOTE_DIR}/snapshots
+                    "
+                  else
+                    echo "[backup] No log changes since last backup; skipping duplicate snapshot."
+                  fi
                   echo "[backup] Done."
               resources:
                 requests:
