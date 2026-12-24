@@ -210,6 +210,7 @@ def interface(
                 show_label=True,
                 container=True,
                 min_height=100,
+                elem_classes=["edia-model-card"],
             )
             model_b_response = gr.HTML(
                 label=i18n("ModelBLabel"),
@@ -217,6 +218,7 @@ def interface(
                 show_label=True,
                 container=True,
                 min_height=100,
+                elem_classes=["edia-model-card"],
             )
             model_c_response = gr.HTML(
                 label=i18n("ModelCLabel"),
@@ -224,6 +226,7 @@ def interface(
                 show_label=True,
                 container=True,
                 min_height=100,
+                elem_classes=["edia-model-card"],
             )
 
         with Modal(visible=False) as validation_modal:

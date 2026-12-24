@@ -67,7 +67,7 @@ MAX_THREADS          = int(cfg['SERVER']['max_threads'])
 with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface:
     _ = gr.HTML(NAVBAR_HTML)
     workshop_banner = gr.Markdown(value="", visible=False, elem_id="workshop-banner")
-    workshop_tabs_css = gr.HTML(value="", visible=True)
+    workshop_tabs_css = gr.HTML(value="", visible=True, elem_id="workshop-tabs-css")
     lang = gr.Radio(
         choices=[
             ("English", "en"),

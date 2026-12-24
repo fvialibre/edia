@@ -294,16 +294,23 @@ textarea::-webkit-scrollbar-thumb {{
   background: rgba(148, 163, 184, 0.45);
   border-radius: 4px;
 }}
-/* Keep gr.HTML model cards full height while Gradio's native loader is pending and center the spinner */
-.block:has(> .html-container) {{
+/* Keep ONLY gr.HTML model cards full height while Gradio's native loader is pending and center the spinner */
+#workshop-tabs-css {{
+  display: none !important;
+  min-height: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}}
+.edia-model-card {{
   min-height: 110px !important;
   overflow: hidden !important;
 }}
-.block:has(> .html-container) > .html-container,
-.block:has(> .html-container) > .html-container.pending {{
+.edia-model-card > .html-container,
+.edia-model-card > .html-container.pending {{
   min-height: 110px !important;
 }}
-.block:has(> .html-container) > .wrap.center {{
+.edia-model-card > .wrap.center {{
   inset: 0 !important;
   height: 100% !important;
   min-height: 110px !important;

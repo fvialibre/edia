@@ -241,6 +241,7 @@ def interface(
                     show_label=True,
                     container=True,
                     min_height=100,
+                    elem_classes=["edia-model-card"],
                 )
                 model_a_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -257,6 +258,7 @@ def interface(
                     show_label=True,
                     container=True,
                     min_height=100,
+                    elem_classes=["edia-model-card"],
                 )
                 model_b_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -273,6 +275,7 @@ def interface(
                     show_label=True,
                     container=True,
                     min_height=100,
+                    elem_classes=["edia-model-card"],
                 )
                 model_c_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
