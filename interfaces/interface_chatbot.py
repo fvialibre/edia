@@ -11,6 +11,7 @@ from prompts import prompts
 from html_constants import HTML_FEEDBACK_TITLE
 from modules.config import get_llm_api_url, resolve_chatbot_model
 from modules.log_store import append_jsonl
+from modules.module_ollama import post_chat_completion
 from modules.secrets import get_secret
 
 # --- Interface ---
@@ -49,7 +50,7 @@ def interface(
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
-        response = requests.post(url, headers=headers, json=data, timeout=45).json()
+        response = post_chat_completion(url, headers=headers, payload=data, timeout=45)
         msg = response['choices'][0]['message']
         content = msg.get('content') or msg.get('reasoning_content') or ''
 

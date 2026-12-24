@@ -21,7 +21,7 @@ spec:
     spec:
       containers:
         - name: edia
-          image: ghcr.io/fvialibre/edia:v1.0.0
+          image: ghcr.io/fvialibre/edia:v1.0.1
           imagePullPolicy: Always
           ports:
             - name: http
@@ -50,6 +50,10 @@ spec:
               value: "4"
             - name: NUMEXPR_NUM_THREADS
               value: "4"
+            - name: EDIA_BACKUP_TARGET
+              value: "givetta@jupiterace.famaf.unc.edu.ar"
+            - name: EDIA_BACKUP_REMOTE_DIR
+              value: "/home/givetta/edia_backups"
           resources:
             requests:
               cpu: "500m"
@@ -91,7 +95,15 @@ spec:
               mountPath: /app/data/dollar_street
               subPath: datasets/dollar_street
               readOnly: true
+            - name: backup-ssh
+              mountPath: /ssh
+              readOnly: true
       volumes:
         - name: edia-storage
           persistentVolumeClaim:
             claimName: edia-storage-pvc
+        - name: backup-ssh
+          secret:
+            secretName: edia-backup-ssh
+            defaultMode: 0400
+            optional: true

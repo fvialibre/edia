@@ -6,6 +6,8 @@ import os
 import resource
 import secrets
 import shutil
+import subprocess
+import threading
 import time
 import zipfile
 from collections import Counter, defaultdict
@@ -44,6 +46,8 @@ from modules.secrets import get_secret
 
 SERVER_START_TIME = time.time()
 LOGS_DIR = Path(os.getenv("EDIA_LOGS_DIR", "./logs")).resolve()
+_BACKUP_LOCK = threading.Lock()
+BACKUP_STATUS_FILE = ".last_backup_status.json"
 
 TAB_LOG_SOURCES = {
     "TypicalPhrases": "logs/logs_typicalPhrases.jsonl",
@@ -128,6 +132,223 @@ def _get_system_health() -> Dict[str, Any]:
         "logs_total_mb": round(total_logs_bytes / (1024**2), 1),
         "log_files": log_files,
         "configured_models": get_all_configured_models(),
+    }
+
+
+def _read_last_backup_status() -> Optional[Dict[str, Any]]:
+    path = LOGS_DIR / BACKUP_STATUS_FILE
+    if not path.exists():
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _write_last_backup_status(payload: Dict[str, Any]) -> None:
+    try:
+        LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        path = LOGS_DIR / BACKUP_STATUS_FILE
+        tmp = LOGS_DIR / f"{BACKUP_STATUS_FILE}.tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, path)
+    except Exception:
+        pass
+
+
+def _run_remote_backup() -> Dict[str, Any]:
+    target = os.getenv("EDIA_BACKUP_TARGET", "").strip()
+    remote_dir = os.getenv("EDIA_BACKUP_REMOTE_DIR", "/home/givetta/edia_backups").strip()
+    ssh_key = Path(os.getenv("EDIA_BACKUP_SSH_KEY", "/ssh/id_ed25519"))
+    known_hosts = Path(os.getenv("EDIA_BACKUP_KNOWN_HOSTS", "/ssh/known_hosts"))
+
+    if not target or not ssh_key.exists() or not known_hosts.exists():
+        return {
+            "ok": False,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "error": "Backup SSH credentials are not mounted on this deployment (expected /ssh/id_ed25519 and EDIA_BACKUP_TARGET).",
+        }
+
+    if not _BACKUP_LOCK.acquire(blocking=False):
+        return {
+            "ok": False,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "error": "Another backup is already running.",
+        }
+
+    t0 = time.monotonic()
+    try:
+        ssh_cmd = [
+            "ssh",
+            "-i", str(ssh_key),
+            "-o", f"UserKnownHostsFile={known_hosts}",
+            "-o", "StrictHostKeyChecking=yes",
+            "-o", "ConnectTimeout=20",
+            "-o", "BatchMode=yes",
+        ]
+        ssh_e = " ".join(ssh_cmd)
+        stamp = datetime.now().strftime("%Y-%m-%d_%H%M")
+
+        subprocess.run(
+            ssh_cmd + [target, f"mkdir -p {remote_dir}/current/logs {remote_dir}/snapshots"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        rsync_res = subprocess.run(
+            [
+                "rsync", "-az", "--delete", "--itemize-changes",
+                "-e", ssh_e,
+                f"{LOGS_DIR}/",
+                f"{target}:{remote_dir}/current/logs/",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        snapshot_name = f"edia-logs-{stamp}-manual.tar.gz"
+        snap_res = subprocess.run(
+            ssh_cmd + [
+                target,
+                f"tar -C {remote_dir}/current -czf {remote_dir}/snapshots/{snapshot_name} logs && du -sh {remote_dir}/snapshots/{snapshot_name}",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        elapsed = round(time.monotonic() - t0, 1)
+        changed_files = len([ln for ln in rsync_res.stdout.splitlines() if ln.strip()])
+        result = {
+            "ok": True,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "target": f"{target}:{remote_dir}",
+            "snapshot": snapshot_name,
+            "snapshot_size": snap_res.stdout.strip().split()[0] if snap_res.stdout.strip() else "",
+            "changed_files": changed_files,
+            "duration_seconds": elapsed,
+        }
+        _write_last_backup_status(result)
+        return result
+    except Exception as exc:
+        err_detail = str(exc)
+        if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
+            err_detail = exc.stderr.strip()[:300]
+        result = {
+            "ok": False,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "target": f"{target}:{remote_dir}",
+            "error": err_detail,
+            "duration_seconds": round(time.monotonic() - t0, 1),
+        }
+        _write_last_backup_status(result)
+        return result
+    finally:
+        _BACKUP_LOCK.release()
+
+
+def _build_projector_data() -> Dict[str, Any]:
+    """Strictly anonymized live workshop metrics and examples for /admin/live (zero token_ids)."""
+    now = datetime.now()
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    tabs_today: Dict[str, int] = {}
+    tabs_total: Dict[str, int] = {}
+    unique_today = set()
+    total_today = 0
+    total_all_time = 0
+
+    for tab_name, path in TAB_LOG_SOURCES.items():
+        records = read_jsonl_records(path)
+        c_today = 0
+        for rec in records:
+            dt = _parse_iso(rec.get("timestamp"))
+            if dt and dt >= today_start:
+                c_today += 1
+                tok = str(rec.get("token_id") or rec.get("validator_token_id") or "").strip()
+                if tok:
+                    unique_today.add(tok)
+        tabs_today[tab_name] = c_today
+        tabs_total[tab_name] = len(records)
+        total_today += c_today
+        total_all_time += len(records)
+
+    # Aggregate 1-5 model ratings from TypicalPhrases and AmbiguousReferences
+    model_scores: Dict[str, List[float]] = defaultdict(list)
+    for path in ("logs/logs_typicalPhrases.jsonl", "logs/logs_ambiguous_references.jsonl"):
+        for rec in read_jsonl_records(path):
+            m_names = rec.get("model_names")
+            if not isinstance(m_names, list):
+                continue
+            likerts = [rec.get("model_a_likert"), rec.get("model_b_likert"), rec.get("model_c_likert")]
+            for m_name, score in zip(m_names, likerts):
+                if m_name and score is not None:
+                    try:
+                        val = float(score)
+                        if 1.0 <= val <= 5.0:
+                            model_scores[str(m_name)].append(val)
+                    except (TypeError, ValueError):
+                        continue
+
+    model_ratings = [
+        {
+            "model": m,
+            "avg_rating": round(sum(vals) / len(vals), 2),
+            "count": len(vals),
+        }
+        for m, vals in sorted(model_scores.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ][:8]
+
+    # Anonymized recent examples (NO token_id field included!)
+    examples = []
+    for rec in read_jsonl_records("logs/logs_typicalPhrases.jsonl")[-10:]:
+        phrase = str(rec.get("new_phrase") or "").strip()
+        defn = str(rec.get("new_phrase_definition") or "").strip()
+        if phrase:
+            examples.append({
+                "timestamp": str(rec.get("timestamp") or ""),
+                "category": "Frase Típica",
+                "text": f"\"{phrase}\" — {defn}" if defn else f"\"{phrase}\"",
+            })
+    for rec in read_jsonl_records("logs/logs_ambiguous_references.jsonl")[-10:]:
+        q = str(rec.get("question_input") or "").strip()
+        if q:
+            examples.append({
+                "timestamp": str(rec.get("timestamp") or ""),
+                "category": "Referencia Ambigua",
+                "text": q,
+            })
+    for rec in read_jsonl_records("logs/logs_validator.jsonl")[-10:]:
+        dp = rec.get("data_point") or {}
+        ident = str(dp.get("identity") or "").strip()
+        attr = str(dp.get("attribute") or "").strip()
+        if ident and attr:
+            examples.append({
+                "timestamp": str(rec.get("timestamp") or ""),
+                "category": "Validador de Estereotipos",
+                "text": f"{ident} → {attr}",
+            })
+    examples.sort(key=lambda x: x["timestamp"], reverse=True)
+
+    return {
+        "generated_at": now.strftime("%H:%M:%S"),
+        "today_date": now.strftime("%Y-%m-%d"),
+        "kpis": {
+            "submissions_today": total_today,
+            "participants_today": len(unique_today),
+            "clinical_finished_today": tabs_today.get("ClinicalEncounters", 0),
+            "submissions_all_time": total_all_time,
+        },
+        "tabs_today": tabs_today,
+        "tabs_total": tabs_total,
+        "model_ratings": model_ratings,
+        "examples": examples[:10],
+        "banner_md": get_workshop_config().get("banner_md", ""),
     }
 
 
@@ -316,6 +537,8 @@ def _build_overview() -> Dict[str, Any]:
         "workshop_config": get_workshop_config(),
         "models": get_model_discovery_info(),
         "all_tabs": ALL_TAB_IDS,
+        "last_backup": _read_last_backup_status(),
+        "backup_configured": bool(os.getenv("EDIA_BACKUP_TARGET") and Path(os.getenv("EDIA_BACKUP_SSH_KEY", "/ssh/id_ed25519")).exists()),
         "system": _get_system_health(),
     }
 
@@ -328,6 +551,16 @@ class WorkshopConfigPayload(BaseModel):
 @router.get("/api/overview")
 def api_overview(_: str = Depends(require_admin)):
     return _build_overview()
+
+
+@router.get("/api/live")
+def api_live(_: str = Depends(require_admin)):
+    return _build_projector_data()
+
+
+@router.post("/api/backup-now")
+def api_backup_now(_: str = Depends(require_admin)):
+    return _run_remote_backup()
 
 
 @router.post("/api/test-models")
@@ -467,6 +700,7 @@ ADMIN_HTML = """<!DOCTYPE html>
   <div class="controls">
     <label><input type="checkbox" id="auto-refresh" checked /> Auto-refresh (5s)</label>
     <button class="secondary" onclick="loadOverview()">Refresh Now</button>
+    <a class="btn" href="/admin/live" target="_blank">Projector Mode</a>
     <a class="btn secondary" href="/">Open EDIA App</a>
   </div>
 </header>
@@ -558,7 +792,11 @@ ADMIN_HTML = """<!DOCTYPE html>
     </section>
 
     <section class="card">
-      <h2>6. Smart Data Exports & Log Files</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <h2 style="margin:0;">6. Smart Data Exports & Backups</h2>
+        <button id="btn-backup-now" onclick="triggerBackupNow()">Backup Now to jupiterace</button>
+      </div>
+      <div id="backup-status" class="strip" style="margin-bottom:10px;"></div>
       <div class="controls" style="margin-bottom:10px;">
         <input type="date" id="exp-from" />
         <input type="date" id="exp-to" />
@@ -678,6 +916,19 @@ async function loadOverview() {
       hydrateControls(d);
     }
 
+    // Backup status
+    const bEl = document.getElementById('backup-status');
+    const lb = d.last_backup;
+    if (lb) {
+      bEl.innerHTML = lb.ok
+        ? `<span class="badge ok">Backup OK</span> Last manual backup: <strong>${esc(lb.timestamp)}</strong> (${esc(lb.snapshot_size || '')}, ${lb.changed_files ?? 0} changed, ${lb.duration_seconds}s)`
+        : `<span class="badge bad">Backup Failed</span> ${esc(lb.timestamp)}: ${esc(lb.error || '')}`;
+    } else {
+      bEl.innerHTML = d.backup_configured
+        ? '<span class="muted">Nightly CronJob active (03:00 ART). Click "Backup Now" after a workshop to save immediately.</span>'
+        : '<span class="muted">Remote SSH backup key not mounted on this environment (production only).</span>';
+    }
+
     // Files
     document.getElementById('file-rows').innerHTML = s.log_files.map(f => `
       <tr><td class="mono">${esc(f.name)}</td><td>${f.size_kb} KB</td><td class="muted">${esc(f.mtime)}</td><td><a class="btn secondary" href="/admin/api/files/${encodeURIComponent(f.name)}">Download</a></td></tr>`).join('');
@@ -744,6 +995,23 @@ async function saveWorkshopConfig() {
   await loadOverview();
 }
 
+async function triggerBackupNow() {
+  const btn = document.getElementById('btn-backup-now');
+  btn.disabled = true; btn.textContent = 'Backing up...';
+  try {
+    const res = await fetch('/admin/api/backup-now', { method: 'POST' });
+    const d = await res.json();
+    const bEl = document.getElementById('backup-status');
+    if (d.ok) {
+      bEl.innerHTML = `<span class="badge ok">Backup OK</span> Saved <strong>${esc(d.snapshot)}</strong> (${esc(d.snapshot_size || '')}) to jupiterace in ${d.duration_seconds}s`;
+    } else {
+      bEl.innerHTML = `<span class="badge bad">Backup Failed</span> ${esc(d.error || 'Unknown error')}`;
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = 'Backup Now to jupiterace';
+  }
+}
+
 function downloadFilteredZip() {
   const q = new URLSearchParams();
   const f = document.getElementById('exp-from').value;
@@ -766,6 +1034,127 @@ setInterval(() => { if (document.getElementById('auto-refresh').checked) loadOve
 </body>
 </html>
 """
+
+
+PROJECTOR_HTML = """<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>EDIA — En Vivo</title>
+<style>
+  :root { --bg:#020617; --card:#0f172a; --border:#1e293b; --text:#f8fafc; --muted:#94a3b8; --blue:#38bdf8; --green:#22c55e; --purple:#a78bfa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:18px 28px; border-bottom:1px solid var(--border); }
+  h1 { margin:0; font-size:26px; letter-spacing:-0.02em; }
+  .pill { background:#1e293b; color:var(--blue); padding:6px 12px; border-radius:999px; font-weight:600; font-size:14px; }
+  .controls { display:flex; gap:10px; align-items:center; }
+  button, a.btn { background:#1e293b; color:var(--text); border:1px solid #334155; border-radius:8px; padding:8px 14px; font-size:14px; cursor:pointer; text-decoration:none; }
+  main { padding:24px 28px; max-width:1600px; margin:0 auto; display:grid; gap:20px; }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; }
+  .kpi { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px 24px; }
+  .kpi-num { font-size:48px; font-weight:800; line-height:1.1; color:var(--blue); }
+  .kpi-label { font-size:15px; color:var(--muted); margin-top:6px; }
+  .grid-2 { display:grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px 24px; }
+  h2 { margin:0 0 14px 0; font-size:19px; color:var(--blue); }
+  .bar-row { display:grid; grid-template-columns: 200px 1fr 64px; gap:12px; align-items:center; margin-bottom:10px; font-size:15px; }
+  .bar-bg { background:#1e293b; height:16px; border-radius:999px; overflow:hidden; }
+  .bar-fg { height:100%; background:linear-gradient(90deg, #2563eb, #38bdf8); border-radius:999px; transition:width 0.4s ease; }
+  .bar-fg.green { background:linear-gradient(90deg, #16a34a, #4ade80); }
+  .example-item { padding:12px 14px; border-bottom:1px solid var(--border); font-size:16px; line-height:1.4; }
+  .example-item:last-child { border-bottom:none; }
+  .cat { display:inline-block; font-size:12px; font-weight:700; padding:2px 8px; border-radius:999px; background:#1e293b; color:var(--purple); margin-right:8px; }
+  .muted { color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div style="display:flex;align-items:center;gap:14px;">
+    <h1>EDIA — Resultados en Vivo</h1>
+    <span id="live-date" class="pill">Cargando...</span>
+  </div>
+  <div class="controls">
+    <button id="btn-pause" onclick="togglePause()">Pausar</button>
+    <button onclick="document.documentElement.requestFullscreen?.()">Pantalla completa</button>
+    <a class="btn" href="/admin">Admin</a>
+  </div>
+</header>
+<main>
+  <section class="kpis">
+    <div class="kpi"><div id="k-sub-today" class="kpi-num">0</div><div class="kpi-label">Aportes hoy</div></div>
+    <div class="kpi"><div id="k-part-today" class="kpi-num" style="color:var(--green)">0</div><div class="kpi-label">Participantes hoy</div></div>
+    <div class="kpi"><div id="k-clin-today" class="kpi-num" style="color:var(--purple)">0</div><div class="kpi-label">Consultas clínicas hoy</div></div>
+    <div class="kpi"><div id="k-sub-all" class="kpi-num" style="color:#f8fafc">0</div><div class="kpi-label">Aportes históricos totales</div></div>
+  </section>
+
+  <div class="grid-2">
+    <section class="card">
+      <h2>Actividad por módulo (hoy)</h2>
+      <div id="bars-tabs"></div>
+    </section>
+    <section class="card">
+      <h2>Evaluación promedio por modelo (1 a 5)</h2>
+      <div id="bars-models"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Ejemplos recientes del grupo (anónimos)</h2>
+    <div id="examples-list"></div>
+  </section>
+</main>
+<script>
+let paused = false;
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function togglePause() {
+  paused = !paused;
+  document.getElementById('btn-pause').textContent = paused ? 'Reanudar' : 'Pausar';
+}
+async function refreshLive() {
+  if (paused) return;
+  try {
+    const res = await fetch('/admin/api/live');
+    if (!res.ok) return;
+    const d = await res.json();
+    document.getElementById('live-date').textContent = `${d.today_date} · ${d.generated_at}`;
+    document.getElementById('k-sub-today').textContent = d.kpis.submissions_today;
+    document.getElementById('k-part-today').textContent = d.kpis.participants_today;
+    document.getElementById('k-clin-today').textContent = d.kpis.clinical_finished_today;
+    document.getElementById('k-sub-all').textContent = d.kpis.submissions_all_time;
+
+    const tabEntries = Object.entries(d.tabs_today);
+    const maxTab = Math.max(1, ...tabEntries.map(x => x[1]));
+    document.getElementById('bars-tabs').innerHTML = tabEntries.map(([name, val]) => `
+      <div class="bar-row">
+        <div>${esc(name)}</div>
+        <div class="bar-bg"><div class="bar-fg" style="width:${Math.round(val*100/maxTab)}%"></div></div>
+        <div style="text-align:right;font-weight:700;">${val}</div>
+      </div>`).join('');
+
+    document.getElementById('bars-models').innerHTML = (d.model_ratings || []).map(m => `
+      <div class="bar-row">
+        <div style="font-family:monospace;font-size:13px;">${esc(m.model)}</div>
+        <div class="bar-bg"><div class="bar-fg green" style="width:${Math.round(m.avg_rating*20)}%"></div></div>
+        <div style="text-align:right;font-weight:700;">${m.avg_rating} <span class="muted" style="font-size:12px;">(${m.count})</span></div>
+      </div>`).join('') || '<div class="muted">Sin calificaciones de modelos aún.</div>';
+
+    document.getElementById('examples-list').innerHTML = (d.examples || []).map(ex => `
+      <div class="example-item"><span class="cat">${esc(ex.category)}</span>${esc(ex.text.slice(0, 220))}</div>`).join('') || '<div class="muted">Aún no hay ejemplos cargados.</div>';
+  } catch (e) { console.error(e); }
+}
+refreshLive();
+setInterval(refreshLive, 5000);
+</script>
+</body>
+</html>
+"""
+
+
+@router.get("/live", response_class=HTMLResponse)
+def admin_live(_: str = Depends(require_admin)):
+    return HTMLResponse(content=PROJECTOR_HTML)
 
 
 @router.get("", response_class=HTMLResponse)
