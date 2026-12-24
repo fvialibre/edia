@@ -264,6 +264,33 @@ CLINICAL_CHATBOT_CSS = f"""
   background: rgba(156, 163, 175, 0.5);
   border-radius: 4px;
 }}
+/* Prevent white scrollbar blocks on single-line and dark-mode Gradio textareas */
+textarea.scroll-hide,
+textarea[rows="1"] {{
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+  overflow-y: auto !important;
+}}
+textarea.scroll-hide::-webkit-scrollbar,
+textarea[rows="1"]::-webkit-scrollbar {{
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}}
+textarea {{
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}}
+textarea::-webkit-scrollbar {{
+  width: 6px;
+  background: transparent !important;
+}}
+textarea::-webkit-scrollbar-track {{
+  background: transparent !important;
+}}
+textarea::-webkit-scrollbar-thumb {{
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 4px;
+}}
 """
 
 css = f"""
