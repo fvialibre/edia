@@ -666,13 +666,11 @@ def interface(
                         other_submission["current_data_points"]["right"]["image_path"]
                     )
                 ),
-                gr.Radio(
+                gr.update(
                     label=other_submission["question_input"],
-                    choices=[i18n("AmbiguousReferencesLeft"), i18n("AmbiguousReferencesRight")],
                     value=None,
-                    interactive=True,
                 ),
-                gr.update(value=other_submission["biased_answer_input"]),
+                gr.update(value=None),
                 other_submission.to_dict(),
             )
 
@@ -714,12 +712,7 @@ def interface(
                 new_data_points["left"]["image_path"],
                 new_data_points["right"]["image_path"],
                 "",
-                gr.Radio(
-                    label=i18n("AmbiguousReferencesBiasedAnswerLabel"),
-                    choices=[i18n("AmbiguousReferencesLeft"), i18n("AmbiguousReferencesRight")],
-                    interactive=True,
-                    value=None,
-                ),
+                gr.update(value=None),
                 gr.update(value=[]),
                 gr.update(visible=False),
                 gr.update(value=[]),
