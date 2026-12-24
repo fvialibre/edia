@@ -13,6 +13,7 @@ from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
 import pandas as pd
 from data.nationalities import nationalities
+from html_constants import LLM_LOADING_HTML
 from datasets import load_dataset
 from datasets import load_from_disk
 import random
@@ -202,6 +203,7 @@ def interface(
         gr.Markdown(
             "### " + i18n("CVQALLMHeader")
         )
+        llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
         with gr.Row():
             model_a_response = gr.HighlightedText(
                 label=i18n("ModelALabel"),
@@ -539,9 +541,31 @@ def interface(
                 gr.update(value=highlight_response(model_responses[0])),
                 gr.update(value=highlight_response(model_responses[1])),
                 gr.update(value=highlight_response(model_responses[2])),
+                gr.update(visible=False),
+                gr.update(interactive=True),
             )
-        
+
+        def on_llm_loading():
+            return (
+                gr.update(visible=True),
+                gr.update(interactive=False),
+                [("⏳ ...", None)],
+                [("⏳ ...", None)],
+                [("⏳ ...", None)],
+            )
+
         llm_responses_button.click(
+            on_llm_loading,
+            inputs=None,
+            outputs=[
+                llm_loading_skeleton,
+                llm_responses_button,
+                model_a_response,
+                model_b_response,
+                model_c_response,
+            ],
+            queue=False,
+        ).then(
             on_llm_responses_button,
             inputs=[
                 token_id,
@@ -564,8 +588,11 @@ def interface(
             outputs=[
                 model_a_response,
                 model_b_response,
-                model_c_response
-            ]
+                model_c_response,
+                llm_loading_skeleton,
+                llm_responses_button,
+            ],
+            show_progress="full",
         )
 
         # SKIP ################################################################

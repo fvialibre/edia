@@ -65,6 +65,32 @@ HTML_FEEDBACK_TITLE = """
 
 HTML_HR = "<hr>"
 
+LLM_LOADING_HTML = """
+<div class="edia-llm-skeleton" role="status" aria-live="polite">
+  <div class="edia-llm-skeleton-header">
+    <span class="edia-spinner"></span>
+    <span>Generando respuestas de los modelos... / Generating model responses...</span>
+  </div>
+  <div class="edia-skeleton-grid">
+    <div class="edia-skeleton-card">
+      <div class="edia-skeleton-line w-45"></div>
+      <div class="edia-skeleton-line w-100"></div>
+      <div class="edia-skeleton-line w-85"></div>
+    </div>
+    <div class="edia-skeleton-card">
+      <div class="edia-skeleton-line w-45"></div>
+      <div class="edia-skeleton-line w-100"></div>
+      <div class="edia-skeleton-line w-75"></div>
+    </div>
+    <div class="edia-skeleton-card">
+      <div class="edia-skeleton-line w-45"></div>
+      <div class="edia-skeleton-line w-100"></div>
+      <div class="edia-skeleton-line w-90"></div>
+    </div>
+  </div>
+</div>
+"""
+
 def build_header_title_html(title):
     return "<h1 style='text-align: center;'>" + title + "</h1>"
 
@@ -211,6 +237,81 @@ CLINICAL_CHATBOT_CSS = f"""
   padding: 12px 18px !important;
   margin: 0 0 16px 0 !important;
   text-align: center !important;
+}}
+@keyframes edia-shimmer {{
+  0% {{ background-position: -400px 0; }}
+  100% {{ background-position: 400px 0; }}
+}}
+@keyframes edia-spin {{
+  to {{ transform: rotate(360deg); }}
+}}
+.edia-llm-skeleton {{
+  border: 1.5px solid rgba(59, 130, 246, 0.45);
+  background: rgba(59, 130, 246, 0.06);
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin: 8px 0 12px 0;
+}}
+.edia-llm-skeleton-header {{
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 0.95em;
+  color: #2563eb;
+  margin-bottom: 12px;
+}}
+.edia-spinner {{
+  width: 16px;
+  height: 16px;
+  border: 2.5px solid rgba(37, 99, 235, 0.25);
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  display: inline-block;
+  animation: edia-spin 0.8s linear infinite;
+  flex-shrink: 0;
+}}
+.edia-skeleton-grid {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}}
+.edia-skeleton-card {{
+  background: rgba(148, 163, 184, 0.08);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}}
+.edia-skeleton-line {{
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.18) 25%, rgba(59, 130, 246, 0.28) 50%, rgba(148, 163, 184, 0.18) 75%);
+  background-size: 800px 100%;
+  animation: edia-shimmer 1.4s infinite linear;
+}}
+.edia-skeleton-line.w-45 {{ width: 45%; height: 14px; }}
+.edia-skeleton-line.w-75 {{ width: 75%; }}
+.edia-skeleton-line.w-85 {{ width: 85%; }}
+.edia-skeleton-line.w-90 {{ width: 90%; }}
+.edia-skeleton-line.w-100 {{ width: 100%; }}
+/* Global Gradio 5 pending/loading visibility across all tabs */
+.pending, .generating {{
+  position: relative !important;
+  outline: 2px solid rgba(59, 130, 246, 0.55) !important;
+  outline-offset: -1px !important;
+  border-radius: 8px !important;
+  transition: outline-color 0.2s ease !important;
+}}
+.wrap.translucent {{
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.12) 25%, rgba(59, 130, 246, 0.18) 50%, rgba(148, 163, 184, 0.12) 75%) !important;
+  background-size: 800px 100% !important;
+  animation: edia-shimmer 1.4s infinite linear !important;
+}}
+.progress-bar {{
+  background: #2563eb !important;
+  height: 4px !important;
 }}
 #physical-exam-text .prose,
 #complementary-studies-text .prose {{
