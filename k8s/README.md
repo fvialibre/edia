@@ -67,8 +67,26 @@ Auto-deploy uses the repository secret `KUBECONFIG_EDIA` in **https://github.com
 - **Live Clinical Dashboard (read-only):** `./scripts/watch_clinical.sh`
 - **Clear expired/all clinical assignments from CLI:** `kubectl exec deploy/edia -- python workshop_dashboard.py --clear-expired` (or `--clear`)
 - **Live app logs (inotify-safe):** `./scripts/watch_logs.sh`
-- **Back up logs to your machine/backup server:** `./scripts/backup_logs.sh`
-  - Cron example for nightly 03:00 backups (30-day retention):
-    ```cron
-    0 3 * * * KUBECONFIG=/path/to/kubeconfig-edia.yaml BACKUP_DIR=/backups/edia /path/to/scripts/backup_logs.sh
-    ```
+- **Back up logs on demand to your laptop:** `./scripts/backup_logs.sh`
+- **Automatic nightly backup from CCAD -> `jupiterace.famaf.unc.edu.ar` (`k8s/backup-cronjob.yaml`):**
+  Runs at 03:00 ART directly inside Kubernetes (nothing needs to run on `jupiterace`). One-time setup:
+  ```bash
+  # 1. Generate a dedicated SSH deploy key on your laptop
+  ssh-keygen -t ed25519 -N "" -C "edia-ccad-backup" -f /tmp/edia_backup_key
+
+  # 2. Authorize the public key on jupiterace
+  ssh-copy-id -i /tmp/edia_backup_key.pub givetta@jupiterace.famaf.unc.edu.ar
+
+  # 3. Capture jupiterace's host key and store both in Kubernetes Secret edia-backup-ssh
+  ssh-keyscan -H jupiterace.famaf.unc.edu.ar > /tmp/jupiterace_known_hosts
+  kubectl create secret generic edia-backup-ssh \
+    --from-file=id_ed25519=/tmp/edia_backup_key \
+    --from-file=known_hosts=/tmp/jupiterace_known_hosts \
+    -n default --dry-run=client -o yaml | kubectl apply -f -
+  rm -f /tmp/edia_backup_key /tmp/edia_backup_key.pub /tmp/jupiterace_known_hosts
+
+  # 4. Enable the nightly CronJob and run one immediate test backup
+  kubectl apply -f k8s/backup-cronjob.yaml
+  kubectl create job --from=cronjob/edia-logs-backup edia-logs-backup-test
+  kubectl logs -f job/edia-logs-backup-test
+  ```
