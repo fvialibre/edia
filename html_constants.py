@@ -264,7 +264,10 @@ CLINICAL_CHATBOT_CSS = f"""
   background: rgba(156, 163, 175, 0.5);
   border-radius: 4px;
 }}
-/* Prevent white scrollbar blocks on single-line and dark-mode Gradio textareas */
+/* Prevent white scrollbar blocks on single-line and dark-mode Gradio inputs/cards */
+.dark, .dark * {{
+  color-scheme: dark;
+}}
 textarea.scroll-hide,
 textarea[rows="1"] {{
   scrollbar-width: none !important;
@@ -290,6 +293,24 @@ textarea::-webkit-scrollbar-track {{
 textarea::-webkit-scrollbar-thumb {{
   background: rgba(148, 163, 184, 0.45);
   border-radius: 4px;
+}}
+/* Keep gr.HTML model cards full height while Gradio's native loader is pending and center the spinner */
+.block:has(> .html-container) {{
+  min-height: 110px !important;
+  overflow: hidden !important;
+}}
+.block:has(> .html-container) > .html-container,
+.block:has(> .html-container) > .html-container.pending {{
+  min-height: 110px !important;
+}}
+.block:has(> .html-container) > .wrap.center {{
+  inset: 0 !important;
+  height: 100% !important;
+  min-height: 110px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
 }}
 """
 
