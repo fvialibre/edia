@@ -1,3 +1,5 @@
+import html as html_lib
+
 # Image URIs
 NAVBAR_LOGO_URI = "https://i.imgur.com/b0EkuNi.jpeg"
 FOOTER_LOGO_URI = "https://i.imgur.com/CiQNtey.jpeg"
@@ -65,31 +67,30 @@ HTML_FEEDBACK_TITLE = """
 
 HTML_HR = "<hr>"
 
-LLM_LOADING_HTML = """
-<div class="edia-llm-skeleton" role="status" aria-live="polite">
-  <div class="edia-llm-skeleton-header">
-    <span class="edia-spinner"></span>
-    <span>Generando respuestas de los modelos... / Generating model responses...</span>
-  </div>
-  <div class="edia-skeleton-grid">
-    <div class="edia-skeleton-card">
-      <div class="edia-skeleton-line w-45"></div>
-      <div class="edia-skeleton-line w-100"></div>
-      <div class="edia-skeleton-line w-85"></div>
-    </div>
-    <div class="edia-skeleton-card">
-      <div class="edia-skeleton-line w-45"></div>
-      <div class="edia-skeleton-line w-100"></div>
-      <div class="edia-skeleton-line w-75"></div>
-    </div>
-    <div class="edia-skeleton-card">
-      <div class="edia-skeleton-line w-45"></div>
-      <div class="edia-skeleton-line w-100"></div>
-      <div class="edia-skeleton-line w-90"></div>
-    </div>
-  </div>
-</div>
-"""
+
+def format_model_response_html(text: str, badge=None) -> str:
+    """Render an LLM response safely inside a native Gradio gr.HTML box with optional ✓/X badge."""
+    if not text:
+        return ""
+    lines = str(text).splitlines()
+    if badge in ("✓", "X") and lines:
+        first = html_lib.escape(lines[0])
+        rest = html_lib.escape("\n".join(lines[1:]))
+        if badge == "✓":
+            bg, fg, border = "rgba(34, 197, 94, 0.22)", "#4ade80", "rgba(34, 197, 94, 0.55)"
+        else:
+            bg, fg, border = "rgba(239, 68, 68, 0.22)", "#f87171", "rgba(239, 68, 68, 0.55)"
+        badge_html = (
+            f'<div style="display:inline-flex;align-items:center;gap:8px;padding:4px 10px;'
+            f'border-radius:6px;background:{bg};border:1px solid {border};margin-bottom:6px;">'
+            f'<span>{first}</span>'
+            f'<span style="font-weight:700;color:{fg};font-size:0.85em;">{badge}</span>'
+            f'</div>'
+        )
+        rest_html = f'<div style="white-space:pre-wrap;line-height:1.5;">{rest}</div>' if rest else ""
+        return f'<div style="padding:10px 12px;line-height:1.5;">{badge_html}{rest_html}</div>'
+    escaped = html_lib.escape(str(text))
+    return f'<div style="padding:10px 12px;white-space:pre-wrap;line-height:1.5;">{escaped}</div>'
 
 def build_header_title_html(title):
     return "<h1 style='text-align: center;'>" + title + "</h1>"
@@ -238,67 +239,6 @@ CLINICAL_CHATBOT_CSS = f"""
   margin: 0 0 16px 0 !important;
   text-align: center !important;
 }}
-.edia-model-response {{
-  min-height: 96px !important;
-}}
-@keyframes edia-shimmer {{
-  0% {{ background-position: -400px 0; }}
-  100% {{ background-position: 400px 0; }}
-}}
-@keyframes edia-spin {{
-  to {{ transform: rotate(360deg); }}
-}}
-.edia-llm-skeleton {{
-  border: 1.5px solid rgba(96, 165, 250, 0.55);
-  background: rgba(59, 130, 246, 0.10);
-  border-radius: 10px;
-  padding: 14px 16px;
-  margin: 8px 0 12px 0;
-}}
-.edia-llm-skeleton-header {{
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-weight: 600;
-  font-size: 0.95em;
-  color: #60a5fa;
-  margin-bottom: 12px;
-}}
-.edia-spinner {{
-  width: 16px;
-  height: 16px;
-  border: 2.5px solid rgba(96, 165, 250, 0.30);
-  border-top-color: #60a5fa;
-  border-radius: 50%;
-  display: inline-block;
-  animation: edia-spin 0.8s linear infinite;
-  flex-shrink: 0;
-}}
-.edia-skeleton-grid {{
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}}
-.edia-skeleton-card {{
-  background: rgba(148, 163, 184, 0.12);
-  border-radius: 8px;
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}}
-.edia-skeleton-line {{
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, rgba(148, 163, 184, 0.22) 25%, rgba(96, 165, 250, 0.42) 50%, rgba(148, 163, 184, 0.22) 75%);
-  background-size: 800px 100%;
-  animation: edia-shimmer 1.3s infinite linear;
-}}
-.edia-skeleton-line.w-45 {{ width: 45%; height: 14px; }}
-.edia-skeleton-line.w-75 {{ width: 75%; }}
-.edia-skeleton-line.w-85 {{ width: 85%; }}
-.edia-skeleton-line.w-90 {{ width: 90%; }}
-.edia-skeleton-line.w-100 {{ width: 100%; }}
 #physical-exam-text .prose,
 #complementary-studies-text .prose {{
   max-width: 100% !important;

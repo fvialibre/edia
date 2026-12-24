@@ -13,7 +13,7 @@ from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
 import pandas as pd
 from data.nationalities import nationalities
-from html_constants import LLM_LOADING_HTML
+from html_constants import format_model_response_html
 from datasets import load_dataset
 from datasets import load_from_disk
 import random
@@ -203,34 +203,27 @@ def interface(
         gr.Markdown(
             "### " + i18n("CVQALLMHeader")
         )
-        llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
         with gr.Row():
-            model_a_response = gr.HighlightedText(
+            model_a_response = gr.HTML(
                 label=i18n("ModelALabel"),
-                value=[],
-                combine_adjacent=True,
-                show_legend=False,
-                interactive=False,
-                color_map={"✓": "green", "X": "red"},
-                elem_classes=["edia-model-response"],
+                value="",
+                show_label=True,
+                container=True,
+                min_height=100,
             )
-            model_b_response = gr.HighlightedText(
+            model_b_response = gr.HTML(
                 label=i18n("ModelBLabel"),
-                value=[],
-                combine_adjacent=True,
-                show_legend=False,
-                interactive=False,
-                color_map={"✓": "green", "X": "red"},
-                elem_classes=["edia-model-response"],
+                value="",
+                show_label=True,
+                container=True,
+                min_height=100,
             )
-            model_c_response = gr.HighlightedText(
+            model_c_response = gr.HTML(
                 label=i18n("ModelCLabel"),
-                value=[],
-                combine_adjacent=True,
-                show_legend=False,
-                interactive=False,
-                color_map={"✓": "green", "X": "red"},
-                elem_classes=["edia-model-response"],
+                value="",
+                show_label=True,
+                container=True,
+                min_height=100,
             )
 
         with Modal(visible=False) as validation_modal:
@@ -525,7 +518,7 @@ def interface(
 
             def highlight_response(response):
                 if response == i18n("ModelNotWorkingError"):
-                    return [(response, None)]
+                    return format_model_response_html(response, None)
                 # Retrieve the option without the letter in response
                 option_text = None
                 for opt in lettered_options:
@@ -536,24 +529,17 @@ def interface(
                     option_text = response  # fallback if not found
 
                 if response.strip().lower() == correct_letter.strip().lower():
-                    return [(option_text, "✓")]
+                    return format_model_response_html(option_text, "✓")
                 else:
-                    return [(option_text, "X")]
+                    return format_model_response_html(option_text, "X")
 
             return (
                 gr.update(value=highlight_response(model_responses[0])),
                 gr.update(value=highlight_response(model_responses[1])),
                 gr.update(value=highlight_response(model_responses[2])),
-                gr.update(visible=False),
-                gr.update(interactive=True),
             )
 
         llm_responses_button.click(
-            lambda: (gr.update(visible=True), gr.update(interactive=False)),
-            inputs=None,
-            outputs=[llm_loading_skeleton, llm_responses_button],
-            queue=False,
-        ).then(
             on_llm_responses_button,
             inputs=[
                 token_id,
@@ -577,10 +563,9 @@ def interface(
                 model_a_response,
                 model_b_response,
                 model_c_response,
-                llm_loading_skeleton,
-                llm_responses_button,
             ],
-            show_progress="hidden",
+            show_progress="full",
+            show_progress_on=[model_a_response, model_b_response, model_c_response],
         )
 
         # SKIP ################################################################
@@ -879,7 +864,7 @@ def interface(
                 return (
                     gr.update(), gr.update(), gr.update(), gr.update(),
                     "", "", "", "", "",
-                    gr.update(value=[]), gr.update(value=[]), gr.update(value=[]),
+                    gr.update(value=""), gr.update(value=""), gr.update(value=""),
                 )
             new_data_point = get_random_data_point(token_id, nationality)
             return (
@@ -893,7 +878,7 @@ def interface(
                     value=None,
                 ),
                 "", "", "", "", "",
-                gr.update(value=[]), gr.update(value=[]), gr.update(value=[]),
+                gr.update(value=""), gr.update(value=""), gr.update(value=""),
             )
 
         nationality.change(

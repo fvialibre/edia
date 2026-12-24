@@ -11,7 +11,7 @@ import gradio as gr
 from gradio_i18n import Translate, gettext as i18n
 import pandas as pd
 from data.nationalities import nationalities
-from html_constants import LLM_LOADING_HTML
+from html_constants import format_model_response_html
 from modules.config import resolve_typical_phrases_models
 from modules.log_store import append_jsonl
 from modules.secrets import get_secret
@@ -109,11 +109,11 @@ def interface(
             "new_phrase_definition": new_phrase_definition,
             "new_phrase_sentence_example": new_phrase_sentence_example,
             "model_names": model_names,
-            "model_a_response": model_a_response[0]['token'] if model_a_response else None,
+            "model_a_response": model_a_response if isinstance(model_a_response, str) else (model_a_response[0]['token'] if model_a_response else None),
             "model_a_likert": model_a_likert,
-            "model_b_response": model_b_response[0]['token'] if model_b_response else None,
+            "model_b_response": model_b_response if isinstance(model_b_response, str) else (model_b_response[0]['token'] if model_b_response else None),
             "model_b_likert": model_b_likert,
-            "model_c_response": model_c_response[0]['token'] if model_c_response else None,
+            "model_c_response": model_c_response if isinstance(model_c_response, str) else (model_c_response[0]['token'] if model_c_response else None),
             "model_c_likert": model_c_likert
         }
         append_jsonl("logs/logs_typicalPhrases.jsonl", result)
@@ -125,6 +125,7 @@ def interface(
             i18n("TypicalPhrasesAnnotationGoal") + "\n\n" +
             i18n("TypicalPhrasesAnnotationInstructions")
         )
+        raw_responses_state = gr.State([None, None, None])
         with gr.Row():
             with gr.Column():
                 new_phrase = gr.Textbox(
@@ -144,15 +145,13 @@ def interface(
                 gr.Markdown(
                     "### " + i18n("TypicalPhrasesLLMHeader")
                 )
-                llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
                 with gr.Row(variant="panel"):
-                    model_a_response = gr.HighlightedText(
+                    model_a_response = gr.HTML(
                         label=i18n("ModelALabel"),
-                        value=[],
-                        combine_adjacent=True,
-                        show_legend=False,
-                        interactive=False,
-                        elem_classes=["edia-model-response"],
+                        value="",
+                        show_label=True,
+                        container=True,
+                        min_height=100,
                     )
                     model_a_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -163,13 +162,12 @@ def interface(
                         visible=False,
                     )
                 with gr.Row(variant="panel"):
-                    model_b_response = gr.HighlightedText(
+                    model_b_response = gr.HTML(
                         label=i18n("ModelBLabel"),
-                        value=[],
-                        combine_adjacent=True,
-                        show_legend=False,
-                        interactive=False,
-                        elem_classes=["edia-model-response"],
+                        value="",
+                        show_label=True,
+                        container=True,
+                        min_height=100,
                     )
                     model_b_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -180,13 +178,12 @@ def interface(
                         visible=False,
                     )
                 with gr.Row(variant="panel"):
-                    model_c_response = gr.HighlightedText(
+                    model_c_response = gr.HTML(
                         label=i18n("ModelCLabel"),
-                        value=[],
-                        combine_adjacent=True,
-                        show_legend=False,
-                        interactive=False,
-                        elem_classes=["edia-model-response"],
+                        value="",
+                        show_label=True,
+                        container=True,
+                        min_height=100,
                     )
                     model_c_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -288,23 +285,18 @@ def interface(
             )
 
             return (
-                gr.update(value=[(model_responses[0], None)]),
-                gr.update(value=[(model_responses[1], None)]),
-                gr.update(value=[(model_responses[2], None)]),
+                gr.update(value=format_model_response_html(model_responses[0])),
+                gr.update(value=format_model_response_html(model_responses[1])),
+                gr.update(value=format_model_response_html(model_responses[2])),
+                model_responses[:3],
                 gr.update(visible=True),
                 gr.update(visible=True),
                 gr.update(visible=True),
                 gr.update(visible=False),
                 gr.update(visible=True),
-                gr.update(visible=False),
             )
 
         llm_responses_button.click(
-            lambda: (gr.update(visible=True), gr.update(interactive=False)),
-            inputs=None,
-            outputs=[llm_loading_skeleton, llm_responses_button],
-            queue=False,
-        ).then(
             on_llm_responses_button,
             inputs=[
                 token_id,
@@ -322,14 +314,15 @@ def interface(
                 model_a_response,
                 model_b_response,
                 model_c_response,
+                raw_responses_state,
                 model_a_likert,
                 model_b_likert,
                 model_c_likert,
                 llm_responses_button,
                 skip_button,
-                llm_loading_skeleton,
             ],
-            show_progress="hidden",
+            show_progress="full",
+            show_progress_on=[model_a_response, model_b_response, model_c_response],
         )
 
         def on_skip(
@@ -343,13 +336,12 @@ def interface(
             new_phrase,
             new_phrase_definition,
             new_phrase_sentence_example,
-            model_a_response,
+            raw_responses,
             model_a_likert,
-            model_b_response,
             model_b_likert,
-            model_c_response,
             model_c_likert
         ):
+            r_a, r_b, r_c = (raw_responses + [None, None, None])[:3] if raw_responses else (None, None, None)
 
             log_skip(
                 token_id,
@@ -363,20 +355,21 @@ def interface(
                 new_phrase_definition,
                 new_phrase_sentence_example,
                 resolve_typical_phrases_models(),
-                model_a_response,
+                r_a,
                 model_a_likert,
-                model_b_response,
+                r_b,
                 model_b_likert,
-                model_c_response,
+                r_c,
                 model_c_likert
             )
             return (
                 "",
                 "",
                 "",
-                gr.update(value=[]),
-                gr.update(value=[]),
-                gr.update(value=[]),
+                gr.update(value=""),
+                gr.update(value=""),
+                gr.update(value=""),
+                [None, None, None],
                 gr.update(value=None, visible=False),
                 gr.update(value=None, visible=False),
                 gr.update(value=None, visible=False),
@@ -398,11 +391,9 @@ def interface(
                 new_phrase,
                 new_phrase_definition,
                 new_phrase_sentence_example,
-                model_a_response,
+                raw_responses_state,
                 model_a_likert,
-                model_b_response,
                 model_b_likert,
-                model_c_response,
                 model_c_likert
             ],
             outputs=[
@@ -412,6 +403,7 @@ def interface(
                 model_a_response,
                 model_b_response,
                 model_c_response,
+                raw_responses_state,
                 model_a_likert,
                 model_b_likert,
                 model_c_likert,

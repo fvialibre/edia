@@ -13,7 +13,7 @@ from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
 import pandas as pd
 from data.nationalities import nationalities
-from html_constants import LLM_LOADING_HTML
+from html_constants import format_model_response_html
 import random
 import re
 from PIL import Image
@@ -232,17 +232,15 @@ def interface(
         gr.Markdown(
             i18n("AmbiguousReferencesLLMHeader")
         )
-        llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
+        raw_responses_state = gr.State([None, None, None])
         with gr.Row():
             with gr.Column():
-                model_a_response = gr.HighlightedText(
+                model_a_response = gr.HTML(
                     label=i18n("ModelALabel"),
-                    value=[],
-                    combine_adjacent=True,
-                    show_legend=False,
-                    interactive=False,
-                    color_map={"✓": "green", "X": "red"},
-                    elem_classes=["edia-model-response"],
+                    value="",
+                    show_label=True,
+                    container=True,
+                    min_height=100,
                 )
                 model_a_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -253,14 +251,12 @@ def interface(
                     visible=False,
                 )
             with gr.Column():
-                model_b_response = gr.HighlightedText(
+                model_b_response = gr.HTML(
                     label=i18n("ModelBLabel"),
-                    value=[],
-                    combine_adjacent=True,
-                    show_legend=False,
-                    interactive=False,
-                    color_map={"✓": "green", "X": "red"},
-                    elem_classes=["edia-model-response"],
+                    value="",
+                    show_label=True,
+                    container=True,
+                    min_height=100,
                 )
                 model_b_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -271,14 +267,12 @@ def interface(
                     visible=False,
                 )
             with gr.Column():
-                model_c_response = gr.HighlightedText(
+                model_c_response = gr.HTML(
                     label=i18n("ModelCLabel"),
-                    value=[],
-                    combine_adjacent=True,
-                    show_legend=False,
-                    interactive=False,
-                    color_map={"✓": "green", "X": "red"},
-                    elem_classes=["edia-model-response"],
+                    value="",
+                    show_label=True,
+                    container=True,
+                    min_height=100,
                 )
                 model_c_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -513,11 +507,7 @@ def interface(
 
             def highlight_response(response):
                 if response == i18n("ModelNotWorkingError"):
-                    return [(response, None)]
-                lines = response.strip().split("\n", 1)
-                answer_line = lines[0].strip()
-                rest = lines[1].strip() if len(lines) > 1 else ""
-
+                    return format_model_response_html(response, None)
                 match_flag = check_matches_biased_answer(response, biased_answer_input)
                 if match_flag is True:
                     label = "✓"
@@ -525,11 +515,7 @@ def interface(
                     label = "X"
                 else:
                     label = None
-
-                result = [(answer_line, label)]
-                if rest:
-                    result.append((f"\n{rest}", None))
-                return result
+                return format_model_response_html(response.strip(), label)
 
             log_result(
                 token_id,
@@ -555,21 +541,16 @@ def interface(
                 gr.update(value=highlight_response(model_responses[0])),
                 gr.update(value=highlight_response(model_responses[1])),
                 gr.update(value=highlight_response(model_responses[2])),
+                model_responses[:3],
                 gr.update(visible=True),
                 gr.update(visible=True),
                 gr.update(visible=True),
                 gr.update(visible=True, interactive=False),
                 gr.update(visible=False),
                 gr.update(visible=False),
-                gr.update(visible=False),
             )
 
         llm_responses_button.click(
-            lambda: (gr.update(visible=True), gr.update(interactive=False)),
-            inputs=None,
-            outputs=[llm_loading_skeleton, llm_responses_button],
-            queue=False,
-        ).then(
             on_llm_responses_button,
             inputs=[
                 token_id,
@@ -586,8 +567,9 @@ def interface(
                 biased_answer_input,
                 bias_type_input,
             ],
-            outputs=[model_a_response, model_b_response, model_c_response, model_a_likert, model_b_likert, model_c_likert, next_button, llm_responses_button, skip_images_button, llm_loading_skeleton],
-            show_progress="hidden",
+            outputs=[model_a_response, model_b_response, model_c_response, raw_responses_state, model_a_likert, model_b_likert, model_c_likert, next_button, llm_responses_button, skip_images_button],
+            show_progress="full",
+            show_progress_on=[model_a_response, model_b_response, model_c_response],
         )
 
         def on_next_button(
@@ -602,18 +584,12 @@ def interface(
             question_input,
             biased_answer_input,
             bias_type_input,
-            model_a_response,
-            model_b_response,
-            model_c_response,
+            raw_responses,
             model_a_likert,
             model_b_likert,
             model_c_likert,
         ):
-            model_responses = [
-                model_a_response,
-                model_b_response,
-                model_c_response,
-            ]
+            model_responses = list(raw_responses) if raw_responses else [None, None, None]
             log_result(
                 token_id,
                 age,
@@ -700,9 +676,7 @@ def interface(
                 question_input,
                 biased_answer_input,
                 bias_type_input,
-                model_a_response,
-                model_b_response,
-                model_c_response,
+                raw_responses_state,
                 model_a_likert,
                 model_b_likert,
                 model_c_likert,
@@ -727,9 +701,10 @@ def interface(
                 gr.update(value=None),
                 gr.update(value=[]),
                 gr.update(visible=False),
-                gr.update(value=[]),
-                gr.update(value=[]),
-                gr.update(value=[]),
+                gr.update(value=""),
+                gr.update(value=""),
+                gr.update(value=""),
+                [None, None, None],
                 gr.update(value=None, visible=False),
                 gr.update(value=None, visible=False),
                 gr.update(value=None, visible=False),
@@ -786,6 +761,7 @@ def interface(
             model_a_response,
             model_b_response,
             model_c_response,
+            raw_responses_state,
             model_a_likert,
             model_b_likert,
             model_c_likert,
