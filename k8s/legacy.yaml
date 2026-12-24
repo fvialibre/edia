@@ -34,6 +34,14 @@ spec:
               value: "0.0.0.0"
             - name: HF_HOME
               value: /app/data/.hf_cache
+            - name: OMP_NUM_THREADS
+              value: "4"
+            - name: MKL_NUM_THREADS
+              value: "4"
+            - name: OPENBLAS_NUM_THREADS
+              value: "4"
+            - name: NUMEXPR_NUM_THREADS
+              value: "4"
           resources:
             requests:
               cpu: "500m"
