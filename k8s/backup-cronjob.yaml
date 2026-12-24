@@ -30,8 +30,6 @@ spec:
                   value: "givetta@jupiterace.famaf.unc.edu.ar"
                 - name: BACKUP_REMOTE_DIR
                   value: "/home/givetta/edia_backups"
-                - name: RETENTION_DAYS
-                  value: "30"
               command:
                 - /bin/sh
                 - -c
@@ -51,10 +49,9 @@ spec:
                   echo "[backup] Incremental rsync of legacy logs ..."
                   rsync -az --delete -e "ssh ${SSH_OPTS}" /backup/legacy-logs/ "${BACKUP_TARGET}:${BACKUP_REMOTE_DIR}/current/legacy-logs/"
 
-                  echo "[backup] Saving daily compressed snapshot (${STAMP}) and pruning >${RETENTION_DAYS}d ..."
+                  echo "[backup] Saving daily compressed snapshot (${STAMP}) ..."
                   ssh ${SSH_OPTS} "${BACKUP_TARGET}" "
                     tar -C ${BACKUP_REMOTE_DIR}/current -czf ${BACKUP_REMOTE_DIR}/snapshots/edia-logs-${STAMP}.tar.gz logs legacy-logs &&
-                    find ${BACKUP_REMOTE_DIR}/snapshots -name 'edia-logs-*.tar.gz' -type f -mtime +${RETENTION_DAYS} -delete &&
                     du -sh ${BACKUP_REMOTE_DIR}/current ${BACKUP_REMOTE_DIR}/snapshots
                   "
                   echo "[backup] Done."
