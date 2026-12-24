@@ -13,8 +13,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-docker.txt ./
-RUN pip install --no-cache-dir -r requirements-docker.txt
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
 
 # Pre-warm the Gradio Hub theme so pod startup works even if HF Hub is briefly unreachable
 RUN python -c "import gradio as gr; gr.themes.Base.from_hub('guidoivetta/edia-theme')" || true

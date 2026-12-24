@@ -28,10 +28,6 @@ tests/
 k8s/
 README.md
 setup.sh
-env.yaml
-req_*.txt
-requirements.txt
-requirements_working_*.txt
 workshop_nationalities.csv
 ProvinciasArgentina.geojson
 custom_metrics/

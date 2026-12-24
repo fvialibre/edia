@@ -47,7 +47,7 @@ Requires Python 3.12+.
 ```bash
 git clone https://github.com/fvialibre/edia.git
 cd edia
-pip install -r requirements-docker.txt
+pip install -r requirements.txt
 ```
 
 Create a `.env` file in the repository root (never commit `.env`):
