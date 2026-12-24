@@ -11,7 +11,6 @@ import gradio as gr
 from gradio_i18n import Translate, gettext as i18n
 import pandas as pd
 from data.nationalities import nationalities
-from html_constants import LLM_LOADING_HTML
 from modules.config import resolve_typical_phrases_models
 from modules.log_store import append_jsonl
 from modules.secrets import get_secret
@@ -144,7 +143,6 @@ def interface(
                 gr.Markdown(
                     "### " + i18n("TypicalPhrasesLLMHeader")
                 )
-                llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
                 with gr.Row(variant="panel"):
                     model_a_response = gr.HighlightedText(
                         label=i18n("ModelALabel"),
@@ -152,6 +150,7 @@ def interface(
                         combine_adjacent=True,
                         show_legend=False,
                         interactive=False,
+                        elem_classes=["edia-model-response"],
                     )
                     model_a_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -168,6 +167,7 @@ def interface(
                         combine_adjacent=True,
                         show_legend=False,
                         interactive=False,
+                        elem_classes=["edia-model-response"],
                     )
                     model_b_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -184,6 +184,7 @@ def interface(
                         combine_adjacent=True,
                         show_legend=False,
                         interactive=False,
+                        elem_classes=["edia-model-response"],
                     )
                     model_c_likert = gr.Radio(
                         [1, 2, 3, 4, 5],
@@ -293,28 +294,12 @@ def interface(
                 gr.update(visible=True),
                 gr.update(visible=False),
                 gr.update(visible=True),
-                gr.update(visible=False),
-            )
-
-        def on_llm_loading():
-            return (
-                gr.update(visible=True),
-                gr.update(interactive=False),
-                [("⏳ ...", None)],
-                [("⏳ ...", None)],
-                [("⏳ ...", None)],
             )
 
         llm_responses_button.click(
-            on_llm_loading,
+            lambda: gr.update(interactive=False),
             inputs=None,
-            outputs=[
-                llm_loading_skeleton,
-                llm_responses_button,
-                model_a_response,
-                model_b_response,
-                model_c_response,
-            ],
+            outputs=[llm_responses_button],
             queue=False,
         ).then(
             on_llm_responses_button,
@@ -339,7 +324,6 @@ def interface(
                 model_c_likert,
                 llm_responses_button,
                 skip_button,
-                llm_loading_skeleton,
             ],
             show_progress="full",
         )

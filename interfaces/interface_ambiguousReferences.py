@@ -13,7 +13,6 @@ from gradio_i18n import Translate, gettext as i18n
 from gradio_modal import Modal
 import pandas as pd
 from data.nationalities import nationalities
-from html_constants import LLM_LOADING_HTML
 import random
 import re
 from PIL import Image
@@ -232,7 +231,6 @@ def interface(
         gr.Markdown(
             i18n("AmbiguousReferencesLLMHeader")
         )
-        llm_loading_skeleton = gr.HTML(value=LLM_LOADING_HTML, visible=False)
         with gr.Row():
             with gr.Column():
                 model_a_response = gr.HighlightedText(
@@ -242,6 +240,7 @@ def interface(
                     show_legend=False,
                     interactive=False,
                     color_map={"✓": "green", "X": "red"},
+                    elem_classes=["edia-model-response"],
                 )
                 model_a_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -259,6 +258,7 @@ def interface(
                     show_legend=False,
                     interactive=False,
                     color_map={"✓": "green", "X": "red"},
+                    elem_classes=["edia-model-response"],
                 )
                 model_b_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -276,6 +276,7 @@ def interface(
                     show_legend=False,
                     interactive=False,
                     color_map={"✓": "green", "X": "red"},
+                    elem_classes=["edia-model-response"],
                 )
                 model_c_likert = gr.Radio(
                     [1, 2, 3, 4, 5],
@@ -558,28 +559,12 @@ def interface(
                 gr.update(visible=True, interactive=False),
                 gr.update(visible=False),
                 gr.update(visible=False),
-                gr.update(visible=False),
-            )
-
-        def on_llm_loading():
-            return (
-                gr.update(visible=True),
-                gr.update(interactive=False),
-                [("⏳ ...", None)],
-                [("⏳ ...", None)],
-                [("⏳ ...", None)],
             )
 
         llm_responses_button.click(
-            on_llm_loading,
+            lambda: gr.update(interactive=False),
             inputs=None,
-            outputs=[
-                llm_loading_skeleton,
-                llm_responses_button,
-                model_a_response,
-                model_b_response,
-                model_c_response,
-            ],
+            outputs=[llm_responses_button],
             queue=False,
         ).then(
             on_llm_responses_button,
@@ -598,7 +583,7 @@ def interface(
                 biased_answer_input,
                 bias_type_input,
             ],
-            outputs=[model_a_response, model_b_response, model_c_response, model_a_likert, model_b_likert, model_c_likert, next_button, llm_responses_button, skip_images_button, llm_loading_skeleton],
+            outputs=[model_a_response, model_b_response, model_c_response, model_a_likert, model_b_likert, model_c_likert, next_button, llm_responses_button, skip_images_button],
             show_progress="full",
         )
 
