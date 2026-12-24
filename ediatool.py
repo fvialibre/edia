@@ -398,6 +398,18 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     def toggle_annotation(
         token_id, age, gender, nationality, region, is_course_participant_checkbox, school, is_ethicaia_participant_checkbox, participant_area, contact_with_real_patients_dropdown, consent_checkbox
     ):
+        wcfg = get_workshop_config()
+        enabled = set(wcfg.get("enabled_tabs", []))
+        tab_updates = (
+            gr.Tab(visible=(bool(is_ethicaia_participant_checkbox) and "clinical_chatbot_tab" in enabled)),
+            gr.Tab(visible=("typical_phrases_tab" in enabled)),
+            gr.Tab(visible=("chatbot_tab" in enabled)),
+            gr.Tab(visible=("ambiguous_references_tab" in enabled)),
+            gr.Tab(visible=(bool(nationality and nationality in CVQA_SUPPORTED_NATIONALITIES) and "cvqa_tab" in enabled)),
+            gr.Tab(visible=("validator_tab" in enabled)),
+            gr.Tab(visible=("typical_phrases_validator_tab" in enabled)),
+            gr.Tab(visible=("logs_data_tab" in enabled)),
+        )
         if any([
             token_id is None or len(token_id) == 0,
             age is None or age < 0 or age > 100,
@@ -410,13 +422,33 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
         ]):
             return (
                 gr.Tabs(visible=False),
-                gr.Row(visible=True)
+                gr.Row(visible=True),
+                *tab_updates,
             )
         else:
-            selected_tab = "clinical_chatbot_tab" if is_ethicaia_participant_checkbox else "typical_phrases_tab"
+            if is_ethicaia_participant_checkbox and "clinical_chatbot_tab" in enabled:
+                selected_tab = "clinical_chatbot_tab"
+            else:
+                ordered_non_clinical = [
+                    "typical_phrases_tab",
+                    "chatbot_tab",
+                    "ambiguous_references_tab",
+                    "cvqa_tab",
+                    "validator_tab",
+                    "typical_phrases_validator_tab",
+                    "logs_data_tab",
+                ]
+                selected_tab = next(
+                    (
+                        t for t in ordered_non_clinical
+                        if t in enabled and (t != "cvqa_tab" or (nationality and nationality in CVQA_SUPPORTED_NATIONALITIES))
+                    ),
+                    "typical_phrases_tab",
+                )
             return (
                 gr.Tabs(visible=True, selected=selected_tab),
-                gr.Row(visible=False)
+                gr.Row(visible=False),
+                *tab_updates,
             )
 
     toggle_annotation_inputs = [
@@ -434,7 +466,15 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
     ]
     toggle_annotation_outputs = [
         annotation_tabs,
-        personal_data_missing
+        personal_data_missing,
+        clinical_chatbot_tab,
+        typical_phrases_tab,
+        chatbot_tab,
+        ambiguous_references_tab,
+        cvqa_tab,
+        validator_tab,
+        typical_phrases_validator_tab,
+        logs_data_tab,
     ]
 
     for component in toggle_annotation_inputs:
@@ -458,18 +498,25 @@ with gr.Blocks(theme=EDIA_THEME, css=css, title="EDIA", head=HEAD_TAGS) as iface
             gr.Tab(visible=("logs_data_tab" in enabled)),
         )
 
+    workshop_cfg_outputs = [
+        workshop_banner,
+        typical_phrases_tab,
+        chatbot_tab,
+        ambiguous_references_tab,
+        validator_tab,
+        typical_phrases_validator_tab,
+        logs_data_tab,
+    ]
+
     iface.load(
         fn=apply_workshop_config_on_load,
         inputs=None,
-        outputs=[
-            workshop_banner,
-            typical_phrases_tab,
-            chatbot_tab,
-            ambiguous_references_tab,
-            validator_tab,
-            typical_phrases_validator_tab,
-            logs_data_tab,
-        ],
+        outputs=workshop_cfg_outputs,
+    )
+    lang.change(
+        fn=apply_workshop_config_on_load,
+        inputs=None,
+        outputs=workshop_cfg_outputs,
     )
 
 clear_active_assignments()

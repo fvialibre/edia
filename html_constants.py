@@ -200,8 +200,17 @@ CLINICAL_CHATBOT_CSS = f"""
   box-sizing: border-box !important;
 }}
 #physical-exam-text.hide,
-#complementary-studies-text.hide {{
+#complementary-studies-text.hide,
+#workshop-banner.hide {{
   display: none !important;
+}}
+#workshop-banner {{
+  background: rgba(37, 99, 235, 0.14) !important;
+  border: 1.5px solid #3b82f6 !important;
+  border-radius: 10px !important;
+  padding: 12px 18px !important;
+  margin: 0 0 16px 0 !important;
+  text-align: center !important;
 }}
 #physical-exam-text .prose,
 #complementary-studies-text .prose {{

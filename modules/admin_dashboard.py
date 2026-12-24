@@ -552,6 +552,7 @@ ADMIN_HTML = """<!DOCTYPE html>
       <textarea id="banner-md" rows="3" style="width:100%;margin:6px 0 10px 0;" placeholder="e.g. **ETHICAIA Workshop** — Check the ETHICAIA box above to start!"></textarea>
       <div class="controls">
         <button onclick="saveWorkshopConfig()">Save Live Controls</button>
+        <button class="secondary" onclick="reloadWorkshopControls()">Reload Saved</button>
         <span id="config-status" class="muted"></span>
       </div>
     </section>
@@ -575,7 +576,7 @@ ADMIN_HTML = """<!DOCTYPE html>
 
 <script>
 let lastData = null;
-let configDirty = false;
+let controlsHydrated = false;
 
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -672,13 +673,9 @@ async function loadOverview() {
 
     renderFeed();
 
-    // Controls (only hydrate if user isn't editing)
-    if (!configDirty) {
-      const enabled = new Set(d.workshop_config.enabled_tabs || []);
-      document.getElementById('tab-checkboxes').innerHTML = d.all_tabs.map(t => `
-        <label><input type="checkbox" class="tab-chk" value="${esc(t)}" ${enabled.has(t) ? 'checked' : ''} onchange="configDirty=true" /> ${esc(t)}</label>`).join('');
-      const bEl = document.getElementById('banner-md');
-      if (document.activeElement !== bEl) bEl.value = d.workshop_config.banner_md || '';
+    // Hydrate controls only once on initial load so 5s auto-refresh never overwrites unsaved edits
+    if (!controlsHydrated) {
+      hydrateControls(d);
     }
 
     // Files
@@ -713,6 +710,20 @@ async function clinicalAction(action) {
   await loadOverview();
 }
 
+function hydrateControls(d) {
+  const enabled = new Set(d.workshop_config.enabled_tabs || []);
+  document.getElementById('tab-checkboxes').innerHTML = d.all_tabs.map(t => `
+    <label><input type="checkbox" class="tab-chk" value="${esc(t)}" ${enabled.has(t) ? 'checked' : ''} /> ${esc(t)}</label>`).join('');
+  document.getElementById('banner-md').value = d.workshop_config.banner_md || '';
+  controlsHydrated = true;
+}
+
+function reloadWorkshopControls() {
+  if (!lastData) return;
+  hydrateControls(lastData);
+  document.getElementById('config-status').textContent = 'Reloaded saved settings from server.';
+}
+
 async function saveWorkshopConfig() {
   const enabled_tabs = Array.from(document.querySelectorAll('.tab-chk:checked')).map(el => el.value);
   const banner_md = document.getElementById('banner-md').value;
@@ -721,8 +732,15 @@ async function saveWorkshopConfig() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ enabled_tabs, banner_md }),
   });
-  configDirty = false;
-  document.getElementById('config-status').textContent = res.ok ? 'Saved! New page loads use these settings.' : 'Save failed.';
+  if (res.ok) {
+    const out = await res.json();
+    const nTabs = (out.config && out.config.enabled_tabs) ? out.config.enabled_tabs.length : enabled_tabs.length;
+    const hasBanner = Boolean(out.config && out.config.banner_md);
+    document.getElementById('config-status').innerHTML =
+      `<span class="badge ok">Saved</span> ${nTabs}/8 tabs enabled · banner ${hasBanner ? 'ON' : 'OFF'} (refresh EDIA page to apply)`;
+  } else {
+    document.getElementById('config-status').innerHTML = '<span class="badge bad">Save failed</span>';
+  }
   await loadOverview();
 }
 
@@ -742,7 +760,6 @@ function downloadTodayZip() {
   window.location.href = '/admin/api/export.zip?from_date=' + today + '&to_date=' + today;
 }
 
-document.getElementById('banner-md').addEventListener('input', () => { configDirty = true; });
 loadOverview();
 setInterval(() => { if (document.getElementById('auto-refresh').checked) loadOverview(); }, 5000);
 </script>
