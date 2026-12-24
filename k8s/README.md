@@ -30,7 +30,7 @@ kubectl patch secret edia-secrets -n default --type=merge \
 kubectl rollout restart deploy/edia deploy/edia-staging
 ```
 
-EDIA automatically discovers live chat models from `https://chat.ccad.unc.edu.ar/api/models` every 5 minutes. To change preferred model order, TTL, or default workshop settings without rebuilding Docker, edit `k8s/configmap.yaml` and apply:
+EDIA automatically discovers live chat models from `https://litellm.ccad.unc.edu.ar/v1/models` every 5 minutes. To change preferred model order, TTL, or default workshop settings without rebuilding Docker, edit `k8s/configmap.yaml` and apply:
 
 ```bash
 kubectl apply -f k8s/configmap.yaml

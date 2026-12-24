@@ -11,7 +11,7 @@ import requests
 
 from modules.secrets import get_secret
 
-DEFAULT_LLM_API_URL = "https://chat.ccad.unc.edu.ar/api/chat/completions"
+DEFAULT_LLM_API_URL = "https://litellm.ccad.unc.edu.ar/v1/chat/completions"
 DEFAULT_CHATBOT_MODEL = "vllm/gemma4-26b"
 DEFAULT_CLINICAL_MODEL = "vllm/gemma4-26b"
 DEFAULT_COMPARISON_MODELS = [
@@ -26,7 +26,7 @@ DEFAULT_TYPICAL_PHRASES_MODELS = [
 ]
 
 NON_CHAT_PREFIXES = ("tei/",)
-NON_CHAT_SUBSTRINGS = ("embed", "rerank", "whisper", "tts", "moderation")
+NON_CHAT_SUBSTRINGS = ("embed", "rerank", "whisper", "tts", "moderation", "all-proxy-models", "all-team-models")
 
 ALL_TAB_IDS = [
     "clinical_chatbot_tab",

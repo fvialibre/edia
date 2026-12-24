@@ -31,7 +31,7 @@ Built for live participatory workshops with hundreds of concurrent participants,
 ## Key Platform Features
 
 - **Workshop-scale concurrency:** Native Gradio 5 (`iface.launch(max_threads=1000)`), thread-safe per-file log locking, and mtime-cached JSONL/JSON readers (`modules/log_store.py`).
-- **Dynamic CCAD LLM discovery:** Queries `https://chat.ccad.unc.edu.ar/api/models` every 5 minutes (`modules/config.py`), filters out non-chat models (`tei/*`, embeddings, rerankers), handles reasoning models (`reasoning_content`), and falls back automatically whenever models are rotated on CCAD.
+- **Dynamic CCAD LLM discovery:** Queries `https://litellm.ccad.unc.edu.ar/v1/models` every 5 minutes (`modules/config.py`), filters out non-chat models (`tei/*`, embeddings, rerankers, `all-proxy-models`), handles reasoning models (`reasoning_content`), and falls back automatically whenever models are rotated on CCAD.
 - **Balanced clinical assignments:** Thread-safe workload balancing across disjoint Medical (10 cases) and Psychology (3 cases) pools with automatic TTL expiration (`EDIA_ASSIGNMENT_TTL_MINUTES`, default 45 min) for abandoned tabs (`modules/module_patientAssignment.py`).
 - **Password-protected `/admin` dashboard:** Runs on a dedicated internal port (`7861`) isolated from Gradio traffic (`modules/admin_dashboard.py`) with 6 panels: all-tabs workshop pulse, clinical monitor + zombie reset, live CCAD model health & `api_errors.jsonl`, anonymizable live submission feed, zero-restart tab/banner controls, and filtered `.zip` log exports.
 - **Read-only CLI clinical monitor:** `workshop_dashboard.py` (`-w` watch mode, `--clear-expired`, `--clear`).
