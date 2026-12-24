@@ -1,0 +1,43 @@
+name: EDIA Uptime & TLS Monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check-endpoints:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check production, staging, and legacy HTTPS + TLS expiry
+        run: |
+          set -euo pipefail
+          FAILED=0
+          MIN_DAYS=14
+          MIN_SECS=$((MIN_DAYS * 86400))
+
+          for host in \
+            app.edia.kube.ccad.unc.edu.ar \
+            staging.edia.kube.ccad.unc.edu.ar \
+            legacy.edia.kube.ccad.unc.edu.ar
+          do
+            url="https://${host}/"
+            code=$(curl -sS -m 20 -o /dev/null -w "%{http_code}" "${url}" || echo "000")
+            if [ "${code}" != "200" ]; then
+              echo "::error::${url} returned HTTP ${code} (expected 200)"
+              FAILED=1
+            else
+              echo "[OK] ${url} -> HTTP 200"
+            fi
+
+            if ! echo | openssl s_client -servername "${host}" -connect "${host}:443" 2>/dev/null \
+              | openssl x509 -noout -checkend "${MIN_SECS}" >/dev/null 2>&1; then
+              echo "::error::TLS certificate for ${host} expires in fewer than ${MIN_DAYS} days (or TLS handshake failed)"
+              FAILED=1
+            else
+              enddate=$(echo | openssl s_client -servername "${host}" -connect "${host}:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null || true)
+              echo "[OK] ${host} TLS valid (${enddate})"
+            fi
+          done
+
+          exit "${FAILED}"

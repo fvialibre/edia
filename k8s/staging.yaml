@@ -42,6 +42,14 @@ spec:
               value: /app/data/dollar_street/dataset_dollarstreet
             - name: EDIA_BANNER_MD
               value: "**STAGING ENVIRONMENT** — Test changes safely here; logs are isolated from production."
+            - name: OMP_NUM_THREADS
+              value: "2"
+            - name: OPENBLAS_NUM_THREADS
+              value: "2"
+            - name: MKL_NUM_THREADS
+              value: "2"
+            - name: NUMEXPR_NUM_THREADS
+              value: "2"
           resources:
             requests:
               cpu: "250m"

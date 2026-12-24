@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# Pull and verify a timestamped backup of /app/logs from CCAD Kubernetes.
-# Cron example (nightly at 03:00):
-#   0 3 * * * KUBECONFIG=/path/to/kubeconfig-edia.yaml BACKUP_DIR=/backups/edia /path/to/scripts/backup_logs.sh
+# Pull and verify a timestamped backup of /app/logs from CCAD Kubernetes,
+# and optionally push it over SSH to a remote backup server (e.g. jupiterace).
+#
+# Option A — Run nightly on jupiterace.famaf.unc.edu.ar via cron:
+#   0 3 * * * KUBECONFIG=~/kubeconfig-edia.yaml BACKUP_DIR=~/edia_backups ~/backup_logs.sh
+#
+# Option B — Run from your laptop and push to jupiterace via SSH:
+#   REMOTE_DEST="givetta@jupiterace.famaf.unc.edu.ar:~/edia_backups/" ./scripts/backup_logs.sh
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,6 +15,7 @@ KUBECONFIG_PATH="${KUBECONFIG:-${REPO_ROOT}/kubeconfig-edia.yaml}"
 BACKUP_DIR="${BACKUP_DIR:-${REPO_ROOT}/backups}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 DEPLOY_NAME="${DEPLOY_NAME:-deploy/edia}"
+REMOTE_DEST="${REMOTE_DEST:-}"
 
 mkdir -p "${BACKUP_DIR}"
 STAMP="$(date +%Y-%m-%d_%H%M)"
@@ -28,6 +34,15 @@ fi
 mv "${TMP_FILE}" "${OUT_FILE}"
 SIZE="$(du -h "${OUT_FILE}" | cut -f1)"
 echo "[backup] OK: saved ${OUT_FILE} (${SIZE})"
+
+if [ -n "${REMOTE_DEST}" ]; then
+  REMOTE_HOST="${REMOTE_DEST%%:*}"
+  REMOTE_PATH="${REMOTE_DEST#*:}"
+  echo "[backup] Uploading ${OUT_FILE} -> ${REMOTE_DEST} ..."
+  ssh "${REMOTE_HOST}" "mkdir -p ${REMOTE_PATH}"
+  scp -q "${OUT_FILE}" "${REMOTE_DEST}"
+  echo "[backup] OK: uploaded to ${REMOTE_DEST}"
+fi
 
 if [ "${RETENTION_DAYS}" -gt 0 ]; then
   find "${BACKUP_DIR}" -name 'edia-logs-*.tar.gz' -type f -mtime "+${RETENTION_DAYS}" -delete

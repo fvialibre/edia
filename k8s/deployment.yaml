@@ -42,6 +42,14 @@ spec:
               value: /app/data/cvqa_full_dataset
             - name: EDIA_DOLLAR_STREET_DIR
               value: /app/data/dollar_street/dataset_dollarstreet
+            - name: OMP_NUM_THREADS
+              value: "4"
+            - name: OPENBLAS_NUM_THREADS
+              value: "4"
+            - name: MKL_NUM_THREADS
+              value: "4"
+            - name: NUMEXPR_NUM_THREADS
+              value: "4"
           resources:
             requests:
               cpu: "500m"
